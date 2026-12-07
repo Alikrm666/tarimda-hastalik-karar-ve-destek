@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_analysis"
+        android:icon="@drawable/ic_nav_camera"
+        android:title="Analiz" />
+    <item
+        android:id="@+id/nav_history"
+        android:icon="@drawable/ic_nav_history"
+        android:title="Geçmiş" />
+    <item
+        android:id="@+id/nav_diseases"
+        android:icon="@drawable/ic_nav_book"
+        android:title="Hastalıklar" />
+    <item
+        android:id="@+id/nav_weather"
+        android:icon="@drawable/ic_nav_weather"
+        android:title="Hava ve Risk" />
+</menu>

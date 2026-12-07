@@ -1,0 +1,22 @@
+{
+  "test_dogrulugu": 0.9635,
+  "eski_model_test_dogrulugu": 0.9382,
+  "makro_f1": 0.9584,
+  "egitim/dogrulama/test": [
+    9963,
+    2135,
+    2136
+  ],
+  "epoch_asama1": 10,
+  "epoch_asama2": 15,
+  "siniflar": [
+    "Saglikli",
+    "Bakteriyel_Leke",
+    "Erken_Yaniklik",
+    "Gec_Yaniklik",
+    "Yaprak_Kufu",
+    "Septorya_Yaprak_Lekesi",
+    "Kirmizi_Orumcek",
+    "Sari_Yaprak_Kivircikligi_Virusu"
+  ]
+}

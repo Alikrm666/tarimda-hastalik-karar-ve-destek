@@ -1,0 +1,222 @@
+package com.example.domates
+
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Toast
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.fragment.app.Fragment
+import com.google.android.material.bottomnavigation.BottomNavigationView
+
+class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val KEY_TAB = "secili_sekme"
+        private val TABS = listOf(
+            R.id.nav_analysis to "analiz",
+            R.id.nav_history to "gecmis",
+            R.id.nav_diseases to "hastaliklar",
+            R.id.nav_weather to "hava"
+        )
+    }
+
+    private lateinit var bottomNav: BottomNavigationView
+    private var currentTab = R.id.nav_analysis
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Arka plan açık renk olduğu için sistem çubuğu simgeleri koyu kalsın
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        applySystemBarInsets()
+
+        bottomNav = findViewById(R.id.bottomNav)
+        findViewById<ImageButton>(R.id.btnSettings).setOnClickListener { showSettings() }
+
+        if (savedInstanceState == null) {
+            // Dört sekmeyi bir kez ekle, sonra sadece göster/gizle: durumları korunur
+            val tx = supportFragmentManager.beginTransaction()
+            TABS.forEach { (id, tag) ->
+                val f = createFragment(tag)
+                tx.add(R.id.fragmentContainer, f, tag)
+                if (id != currentTab) tx.hide(f)
+            }
+            tx.commitNow()
+        } else {
+            currentTab = savedInstanceState.getInt(KEY_TAB, R.id.nav_analysis)
+        }
+        showTab(currentTab)
+        bottomNav.selectedItemId = currentTab
+        bottomNav.setOnItemSelectedListener { item ->
+            showTab(item.itemId)
+            true
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_TAB, currentTab)
+    }
+
+    private fun createFragment(tag: String): Fragment = when (tag) {
+        "gecmis" -> HistoryFragment()
+        "hastaliklar" -> DiseasesFragment()
+        "hava" -> WeatherFragment()
+        else -> AnalysisFragment()
+    }
+
+    private fun showTab(itemId: Int) {
+        currentTab = itemId
+        val fm = supportFragmentManager
+        val tx = fm.beginTransaction()
+        TABS.forEach { (id, tag) ->
+            val f = fm.findFragmentByTag(tag) ?: createFragment(tag).also {
+                tx.add(R.id.fragmentContainer, it, tag)
+            }
+            if (id == itemId) tx.show(f) else tx.hide(f)
+        }
+        tx.commit()
+    }
+
+    // ---------- Ekran yerleşimi (kenardan kenara) ----------
+
+    private fun applySystemBarInsets() {
+        val root = findViewById<View>(R.id.root)
+        val topBar = findViewById<View>(R.id.topBar)
+        val nav = findViewById<View>(R.id.bottomNav)
+        val topBase = topBar.paddingTop
+        val navBase = nav.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            root.setPadding(bars.left, 0, bars.right, 0)
+            topBar.setPadding(topBar.paddingLeft, topBase + bars.top, topBar.paddingRight, topBar.paddingBottom)
+            nav.setPadding(nav.paddingLeft, nav.paddingTop, nav.paddingRight, navBase + bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+    }
+
+    // ---------- Ayarlar (sağ üstteki simge) ----------
+
+    private fun showSettings() {
+        val ctx = this
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = Ui.dp(ctx, 20)
+            setPadding(p, Ui.dp(ctx, 8), p, 0)
+        }
+
+        // Sunucu adresi
+        box.addView(Ui.text(ctx, "SUNUCU ADRESİ", 11f, "#78909C", bold = true))
+        box.addView(
+            Ui.text(
+                ctx,
+                "Emülatör: http://10.0.2.2:8000\nTelefon: bilgisayarın IP adresi, örn. http://192.168.1.20:8000",
+                12f, "#90A4AE"
+            )
+        )
+        val input = EditText(ctx).apply {
+            setText(AppSettings.serverBaseUrl(ctx))
+            hint = AppSettings.DEFAULT_SERVER
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine()
+        }
+        box.addView(input)
+
+        // Konum izni
+        box.addView(Ui.text(ctx, "KONUM İZNİ", 11f, "#78909C", bold = true, topMarginDp = 16))
+        val granted = LocationHelper.hasPermission(ctx)
+        box.addView(
+            Ui.text(
+                ctx,
+                if (granted) "Açık: analizlerde ve hava tahmininde telefonunuzun konumu kullanılıyor."
+                else "Kapalı: sunucu varsayılan konumu kullanıyor.",
+                14f
+            )
+        )
+        box.addView(Button(ctx).apply {
+            text = "Konum iznini telefon ayarlarından değiştir"
+            isAllCaps = false
+            setOnClickListener {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                )
+            }
+        })
+
+        // Geçmiş
+        box.addView(Ui.text(ctx, "ANALİZ GEÇMİŞİ", 11f, "#78909C", bold = true, topMarginDp = 16))
+        box.addView(Button(ctx).apply {
+            text = "Geçmişi temizle"
+            isAllCaps = false
+            setOnClickListener { confirmClearHistory() }
+        })
+
+        // Hakkında
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "-"
+        box.addView(Ui.text(ctx, "HAKKINDA", 11f, "#78909C", bold = true, topMarginDp = 16))
+        box.addView(
+            Ui.text(
+                ctx,
+                "${getString(R.string.app_name)} · Sürüm $version\n\n" +
+                    "Domates yapraklarındaki hastalıkları fotoğraftan tahmin eden ve hava koşullarına göre " +
+                    "öneri veren bir karar destek uygulamasıdır. Sonuçlar tahmindir; kesin teşhis ve ilaç " +
+                    "kullanımı için bir ziraat mühendisine danışın.\n\nHava tahmini verisi: Open-Meteo.",
+                13f, "#455A64", topMarginDp = 4
+            )
+        )
+
+        val scroll = ScrollView(ctx).apply { addView(box) }
+        AlertDialog.Builder(ctx)
+            .setTitle("Ayarlar")
+            .setView(scroll)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val ok = AppSettings.setServerBaseUrl(ctx, input.text.toString())
+                Toast.makeText(
+                    ctx,
+                    if (ok) "Kaydedildi" else "Geçersiz adres, http:// ile başlamalı. Eski adres korundu.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            .setNeutralButton("Varsayılan adres") { _, _ ->
+                AppSettings.resetServer(ctx)
+                Toast.makeText(ctx, "Varsayılan adrese dönüldü", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Kapat", null)
+            .show()
+    }
+
+    private fun confirmClearHistory() {
+        AlertDialog.Builder(this)
+            .setMessage("Tüm analiz geçmişi ve fotoğrafları silinsin mi? Bu işlem geri alınamaz.")
+            .setPositiveButton("Sil") { _, _ ->
+                Thread {
+                    HistoryStore(this).clear()
+                    runOnUiThread {
+                        (supportFragmentManager.findFragmentByTag("gecmis") as? HistoryFragment)?.refresh()
+                        Toast.makeText(this, "Geçmiş silindi", Toast.LENGTH_SHORT).show()
+                    }
+                }.start()
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+}
