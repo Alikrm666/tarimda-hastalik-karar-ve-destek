@@ -15,7 +15,7 @@ karar destek sistemi. Bitirme projesi.
 ## Model (v5)
 
 - Teşhis telefonda, internetsiz yapılır: `app/src/main/assets/domates_v5.tflite` (EfficientNetV2-B0, float16, 12 MB)
-  ve sıcaklık ölçekleme kalibrasyonu `domates_v5_kalibrasyon.json` (T=0,95). v5 dosyası yoksa uygulama v4'e döner.
+  ve sıcaklık ölçekleme kalibrasyonu `domates_v5_kalibrasyon.json` (T=0,95).
 - Sınıflar: Sağlıklı, Bakteriyel Leke, Erken Yanıklık, Geç Yanıklık, Yaprak Küfü, Septorya Yaprak Lekesi.
 - Veri: PlantVillage (laboratuvar) + PlantDoc, Tomato-Village ve Bangladeş tarla fotoğrafları. Veri setleri depoda yoktur.
 - Eğitim: `egitim/model_egitimi_v5_tarla.ipynb` (Google Colab).

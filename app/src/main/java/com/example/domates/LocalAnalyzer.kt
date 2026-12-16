@@ -30,25 +30,19 @@ import kotlin.math.roundToLong
 object LocalAnalyzer {
 
     private const val TAG = "CihazdaAnaliz"
-    /**
-     * Modeller yeniden eskiye: assets içinde ilk bulunan çift kullanılır.
-     * v5 dosyaları eklenince uygulama onu alır; silinirse v4'e döner.
-     */
-    private val MODEL_CANDIDATES = listOf(
-        "domates_v5.tflite" to "domates_v5_kalibrasyon.json",
-        "domates_v4.tflite" to "domates_v4_kalibrasyon.json"
-    )
+    private const val MODEL_ASSET = "domates_v5.tflite"
+    private const val CALIBRATION_ASSET = "domates_v5_kalibrasyon.json"
 
     /** Kullanılan model dosyasının adı (yüklendikten sonra), ör. "domates_v5.tflite". */
     var modelName: String? = null
         private set
     private const val SIZE = 224
 
-    // Konum gönderilmezse kullanılan varsayılan (Antalya), main.py ile aynı
+    // Konum yoksa kullanılan varsayılan (Antalya)
     private const val DEFAULT_LAT = 36.89
     private const val DEFAULT_LON = 30.71
 
-    /** Kalibrasyon dosyası okunamazsa kullanılan sınıf sırası (main.py class_names). */
+    /** Kalibrasyon dosyası okunamazsa kullanılan sınıf sırası (eğitimdeki sıra). */
     private val DEFAULT_CLASSES = listOf(
         "Saglikli", "Bakteriyel_Leke", "Erken_Yaniklik",
         "Gec_Yaniklik", "Yaprak_Kufu", "Septorya_Yaprak_Lekesi"
@@ -63,11 +57,9 @@ object LocalAnalyzer {
     private fun ensureLoaded(context: Context): Interpreter {
         interpreter?.let { return it }
         val assets = context.applicationContext.assets
-        val present = assets.list("")?.toSet().orEmpty()
-        val (modelAsset, calibrationAsset) = MODEL_CANDIDATES.firstOrNull { (m, c) -> m in present && c in present }
-            ?: MODEL_CANDIDATES.last()
+        val modelAsset = MODEL_ASSET
         runCatching {
-            val json = JSONObject(assets.open(calibrationAsset).bufferedReader().use { it.readText() })
+            val json = JSONObject(assets.open(CALIBRATION_ASSET).bufferedReader().use { it.readText() })
             temperature = json.optDouble("sicaklik", 1.0).toFloat()
             val arr = json.optJSONArray("siniflar")
             if (arr != null && arr.length() > 0) classes = List(arr.length()) { arr.getString(it) }
