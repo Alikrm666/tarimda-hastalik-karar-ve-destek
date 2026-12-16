@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "domates"
+rootProject.name = "tarimkds"
 include(":app")

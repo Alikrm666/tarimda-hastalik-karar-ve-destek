@@ -14,8 +14,8 @@ karar destek sistemi. Bitirme projesi.
 
 ## Model (v5)
 
-- Teşhis telefonda, internetsiz yapılır: `app/src/main/assets/domates_v5.tflite` (EfficientNetV2-B0, float16, 12 MB)
-  ve sıcaklık ölçekleme kalibrasyonu `domates_v5_kalibrasyon.json` (T=0,95).
+- Teşhis telefonda, internetsiz yapılır: `app/src/main/assets/tarimkds_v5.tflite` (EfficientNetV2-B0, float16, 12 MB)
+  ve sıcaklık ölçekleme kalibrasyonu `tarimkds_v5_kalibrasyon.json` (T=0,95).
 - Sınıflar: Sağlıklı, Bakteriyel Leke, Erken Yanıklık, Geç Yanıklık, Yaprak Küfü, Septorya Yaprak Lekesi.
 - Veri: PlantVillage (laboratuvar) + PlantDoc, Tomato-Village ve Bangladeş tarla fotoğrafları. Veri setleri depoda yoktur.
 - Eğitim: `egitim/model_egitimi_v5_tarla.ipynb` (Google Colab).
@@ -66,8 +66,8 @@ kod ve yeni şifre yazılır. Şifre değişince diğer telefonlardaki oturumlar
   portlarını engelleyen ağlarda da çalışır). Ayar `sunucu/veri/eposta_ayar.txt` dosyasında (depoya konmaz):
 
   ```
-  DOMATES_BREVO_ANAHTAR=xkeysib-...
-  DOMATES_EPOSTA_GONDEREN=brevo.hesabindaki.adres@gmail.com
+  TARIMKDS_BREVO_ANAHTAR=xkeysib-...
+  TARIMKDS_EPOSTA_GONDEREN=brevo.hesabindaki.adres@gmail.com
   ```
 
 - Her gönderim denemesi `sunucu/veri/eposta_gunlugu.txt` dosyasına yazılır (anahtar/şifre yazılmaz).

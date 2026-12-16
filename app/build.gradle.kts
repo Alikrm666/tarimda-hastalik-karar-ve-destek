@@ -3,13 +3,13 @@ plugins {
 }
 
 android {
-    namespace = "com.example.domates"
+    namespace = "com.example.tarimkds"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.domates"
+        applicationId = "com.example.tarimkds"
         minSdk = 24
         targetSdk = 37
         versionCode = 1

@@ -15,7 +15,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, HTT
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-VERI_KLASORU = os.environ.get("DOMATES_VERI", os.path.join(os.path.dirname(os.path.abspath(__file__)), "veri"))
+VERI_KLASORU = os.environ.get("TARIMKDS_VERI", os.path.join(os.path.dirname(os.path.abspath(__file__)), "veri"))
 DB_YOLU = os.path.join(VERI_KLASORU, "hesaplar.db")
 FOTO_KLASORU = os.path.join(VERI_KLASORU, "fotolar")
 
@@ -216,14 +216,14 @@ def _ayar(ad: str, varsayilan: str = "") -> str:
             for satir in f:
                 anahtar, esit, deger = satir.partition("=")
                 deger = deger.strip().strip('"')
-                if esit and anahtar.strip() == ad and deger and "BURAYA" not in deger:
+                if esit and anahtar.strip() in (ad, ad.replace("TARIMKDS_", "DOMATES_", 1)) and deger and "BURAYA" not in deger:
                     return deger
     except OSError:
         pass
     return os.environ.get(ad, varsayilan).strip()
 
 def _brevo_ayarli() -> bool:
-    return bool(_ayar("DOMATES_BREVO_ANAHTAR") and _ayar("DOMATES_EPOSTA_GONDEREN"))
+    return bool(_ayar("TARIMKDS_BREVO_ANAHTAR") and _ayar("TARIMKDS_EPOSTA_GONDEREN"))
 
 def eposta_ayarli() -> bool:
     return _brevo_ayarli()
@@ -238,15 +238,15 @@ def _kod_metni(ad: str, kod: str) -> str:
 
 def _brevo_ile_gonder(eposta: str, ad: str, kod: str):
 
-    gonderen = _ayar("DOMATES_EPOSTA_GONDEREN").strip()
-    if _ayar("DOMATES_BREVO_ANAHTAR").startswith("xsmtpsib-"):
+    gonderen = _ayar("TARIMKDS_EPOSTA_GONDEREN").strip()
+    if _ayar("TARIMKDS_BREVO_ANAHTAR").startswith("xsmtpsib-"):
         _gunluk("E-posta GÖNDERİLEMEDİ (Brevo): dosyadaki anahtar bir SMTP anahtarı (xsmtpsib-). "
                 "Brevo'da 'SMTP & API > API Keys' sekmesinden xkeysib- ile başlayan API anahtarı gerekli.")
         return
     try:
         yanit = requests.post(
             "https://api.brevo.com/v3/smtp/email",
-            headers={"api-key": _ayar("DOMATES_BREVO_ANAHTAR").strip(), "accept": "application/json"},
+            headers={"api-key": _ayar("TARIMKDS_BREVO_ANAHTAR").strip(), "accept": "application/json"},
             json={
                 "sender": {"name": "Tarım Hastalık Karar Destek", "email": gonderen},
                 "to": [{"email": eposta, "name": ad}],
