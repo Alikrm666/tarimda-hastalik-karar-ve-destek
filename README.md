@@ -7,32 +7,36 @@ karar destek sistemi. Bitirme projesi.
 
 | Klasör | İçerik |
 |---|---|
-| `app/` | Android uygulaması (Kotlin): fotoğraf çekme/seçme, analiz, geçmiş, hastalık kartları, hava ve risk |
-| `sunucu/` | FastAPI sunucusu: görüntü sınıflandırma + Open-Meteo hava verisi + kural tabanlı öneri |
-| `sunucu/egitim/` | Model eğitim notebook'ları, sonuç grafikleri ve tabloları |
+| `app/` | Android uygulaması (Kotlin): fotoğraf, cihazda teşhis (TFLite), geçmiş, hastalık kartları, hava ve risk, ilaçlama hatırlatıcısı |
+| `sunucu/` | FastAPI sunucusu: kullanıcı hesapları, şifre sıfırlama, analiz geçmişinin eşitlenmesi |
+| `egitim/` | v5 model eğitim defteri ve sonuçları (`ciktilar_v5/`) |
+| `sunucu/egitim/` | Önceki modellerin (v2, v4) eğitim defterleri, sonuçları ve `.h5` modelleri |
 
-## Model
+## Model (v5)
 
-- Veri seti: PlantVillage (Kaggle `emmarex/plantdisease`) domates sınıfları. Veri seti depoda yoktur.
-- Mimari: ImageNet ağırlıklı MobileNetV2, transfer öğrenme + fine-tuning
-- Bölme: %70 eğitim / %15 doğrulama / %15 test (sınıf oranları korunarak, seed=42)
-- Sonuç (`sunucu/egitim/model_egitimi_sonuclu.ipynb`): test doğruluğu %96,4, makro F1 0,958
-- Grafikler ve karmaşıklık matrisi: `sunucu/egitim/ciktilar/`
-- Projede kullanılan sınıflar: Sağlıklı, Bakteriyel Leke, Erken Yanıklık, Geç Yanıklık, Yaprak Küfü,
-  Septorya Yaprak Lekesi. Mevcut model 8 sınıfla eğitildi; sunucu kapsam dışındaki 2 sınıfı kullanmaz.
-  6 sınıflı yeniden eğitim için: `sunucu/egitim/model_egitimi_6sinif.ipynb`
-- İlk (Colab) eğitim kodu: `sunucu/egitim/ilk_egitim_colab.py`
+- Teşhis telefonda, internetsiz yapılır: `app/src/main/assets/domates_v5.tflite` (EfficientNetV2-B0, float16, 12 MB)
+  ve sıcaklık ölçekleme kalibrasyonu `domates_v5_kalibrasyon.json` (T=0,95). v5 dosyası yoksa uygulama v4'e döner.
+- Sınıflar: Sağlıklı, Bakteriyel Leke, Erken Yanıklık, Geç Yanıklık, Yaprak Küfü, Septorya Yaprak Lekesi.
+- Veri: PlantVillage (laboratuvar) + PlantDoc, Tomato-Village ve Bangladeş tarla fotoğrafları. Veri setleri depoda yoktur.
+- Eğitim: `egitim/model_egitimi_v5_tarla.ipynb` (Google Colab).
+
+| Test kümesi | v4 doğruluk | v5 doğruluk |
+|---|---|---|
+| Laboratuvar (PlantVillage, n=1403) | %92,4 | %98,8 |
+| Tarla: PlantDoc (n=49) | %49,0 | %67,3 |
+| Tarla: hepsi (n=350) | %34,3 | %90,0 |
+
+Grafikler, karmaşıklık matrisi ve sınıf raporları: `egitim/ciktilar_v5/`.
 
 ## Sunucuyu çalıştırma
 
 ```powershell
 cd sunucu
-py -m pip install -r requirements.txt
+py -m pip install fastapi uvicorn python-multipart requests
 py -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-API: `POST /analyze-leaf/` (multipart): `file` (resim), isteğe bağlı `lat`, `lon`.
-Yanıt: `AI_Tahmini`, `Guven_Skoru`, `Cevresel_Veri {Sicaklik, Nem}`, `Karar_Destek_Onerisi`, `Konum`.
+(`requirements.txt` eğitim defterlerinin kütüphanelerini de içerir.)
 
 ## Hesap ve geçmişin eşitlenmesi
 
@@ -58,26 +62,14 @@ kod ve yeni şifre yazılır. Şifre değişince diğer telefonlardaki oturumlar
 - Kod 15 dakika geçerli, en çok 5 kez yanlış girilebilir, tek kullanımlık. Aynı e-postaya 60 saniyede bir,
   saatte en çok 5 kod gönderilir. Kodun kendisi değil tuzlu SHA-256 özeti saklanır (`sifre_sifirlama` tablosu).
 - Hesap olsun olmasın aynı yanıt döner; bu uçla hangi e-postaların kayıtlı olduğu öğrenilemez.
-- Önerilen yol: ücretsiz Brevo HTTP API'si (günde 300 e-posta). Web bağlantısı (443) kullandığı için
-  e-posta portlarını engelleyen ağlarda da çalışır. brevo.com'da hesap açılır, "SMTP & API > API Keys"
-  bölümünden anahtar alınır; gönderen adres Brevo'da doğrulanmış olmalı (hesabın e-postası). PowerShell'de bir kez:
+- E-posta ücretsiz Brevo HTTP API'siyle gönderilir (günde 300 e-posta, 443 portu kullandığı için e-posta
+  portlarını engelleyen ağlarda da çalışır). Ayar `sunucu/veri/eposta_ayar.txt` dosyasında (depoya konmaz):
 
-  ```powershell
-  setx DOMATES_BREVO_ANAHTAR "xkeysib-..."
-  setx DOMATES_EPOSTA_GONDEREN "brevo.hesabindaki.adres@gmail.com"
+  ```
+  DOMATES_BREVO_ANAHTAR=xkeysib-...
+  DOMATES_EPOSTA_GONDEREN=brevo.hesabindaki.adres@gmail.com
   ```
 
-- Brevo ayarı yoksa Gmail SMTP denenir (465, olmazsa 587). Ayarlar koda gömülmez, ortam değişkeninden okunur
-  (Gmail hesabında 2 adımlı doğrulama açık olmalı; https://myaccount.google.com/apppasswords adresinden
-  16 haneli bir "uygulama şifresi" alınır). PowerShell'de bir kez:
-
-  ```powershell
-  setx DOMATES_SMTP_KULLANICI "gonderen.adres@gmail.com"
-  setx DOMATES_SMTP_SIFRE "xxxx xxxx xxxx xxxx"
-  ```
-
-  Sonra PowerShell'i kapatıp yeniden açın ve sunucuyu başlatın. İsteğe bağlı: `DOMATES_SMTP_SUNUCU`
-  (varsayılan smtp.gmail.com), `DOMATES_SMTP_PORT` (varsayılan 465).
 - Her gönderim denemesi `sunucu/veri/eposta_gunlugu.txt` dosyasına yazılır (anahtar/şifre yazılmaz).
 - Ayar yapılmamışsa kod e-postayla gitmez, sunucunun konsoluna `[ŞİFRE SIFIRLAMA] ... kod: 123456`
   olarak yazılır (yalnızca yerel deneme için).

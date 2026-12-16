@@ -14,11 +14,10 @@ Veriler sunucu klasöründeki "veri" klasöründe tutulur:
   veri/fotolar/<kullanıcı> Analizlerin küçük fotoğrafları
 
 Şifre sıfırlama: kullanıcı e-postasını yazar, sunucu 6 haneli bir kod üretip
-e-postayla gönderir. Önce Brevo HTTP API'si (ücretsiz, DOMATES_BREVO_ANAHTAR +
-DOMATES_EPOSTA_GONDEREN), o yoksa Gmail SMTP + uygulama şifresi denenir. Kod 15 dakika
-geçerlidir ve en çok 5 kez denenebilir. E-posta ayarları koda gömülmez, sunucuyu
-başlatan bilgisayarın ortam değişkenlerinden okunur. Ayar
-yapılmamışsa kod sunucunun konsoluna yazılır (yalnızca yerel deneme için).
+Brevo HTTP API'siyle e-postaya gönderir (DOMATES_BREVO_ANAHTAR + DOMATES_EPOSTA_GONDEREN,
+veri/eposta_ayar.txt dosyasından ya da ortam değişkenlerinden okunur, koda gömülmez).
+Kod 15 dakika geçerlidir ve en çok 5 kez denenebilir. Ayar yoksa kod yalnızca sunucu
+konsoluna ve günlüğe yazılır (yerel deneme için).
 """
 import hashlib
 import hmac
@@ -26,14 +25,11 @@ import logging
 import os
 import re
 import secrets
-import smtplib
 import sqlite3
-import ssl
 import time
 
 import requests
 from contextlib import contextmanager
-from email.message import EmailMessage
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, HTTPException, UploadFile
@@ -290,12 +286,8 @@ def _brevo_ayarli() -> bool:
     return bool(_ayar("DOMATES_BREVO_ANAHTAR") and _ayar("DOMATES_EPOSTA_GONDEREN"))
 
 
-def _smtp_ayarli() -> bool:
-    return bool(_ayar("DOMATES_SMTP_KULLANICI") and _ayar("DOMATES_SMTP_SIFRE"))
-
-
 def eposta_ayarli() -> bool:
-    return _brevo_ayarli() or _smtp_ayarli()
+    return _brevo_ayarli()
 
 
 def _kod_metni(ad: str, kod: str) -> str:
@@ -340,8 +332,7 @@ def _brevo_ile_gonder(eposta: str, ad: str, kod: str):
 
 
 def _gunluk(metin: str):
-    """Şifre sıfırlama olaylarını konsola ve veri/eposta_gunlugu.txt dosyasına yazar.
-    Uygulama şifresi hiçbir zaman yazılmaz."""
+    """Şifre sıfırlama olaylarını konsola ve veri/eposta_gunlugu.txt dosyasına yazar."""
     satir = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [ŞİFRE SIFIRLAMA] {metin}"
     print(satir, flush=True)
     try:
@@ -355,51 +346,8 @@ def _kod_epostasi_gonder(eposta: str, ad: str, kod: str):
     """Kodu e-postayla gönderir. Yanıtı geciktirmesin diye arka planda çalışır."""
     if _brevo_ayarli():
         _brevo_ile_gonder(eposta, ad, kod)
-        return
-    if not _smtp_ayarli():
-        # Yerel deneme: e-posta ayarı yoksa kod yalnızca sunucu konsoluna yazılır
-        _gunluk(
-            f"E-posta ayarı yok (ayar dosyası {'var' if os.path.exists(AYAR_DOSYASI) else 'YOK'}, DOMATES_BREVO_ANAHTAR={'var' if _ayar('DOMATES_BREVO_ANAHTAR') else 'YOK'}, DOMATES_SMTP_KULLANICI={'var' if os.environ.get('DOMATES_SMTP_KULLANICI') else 'YOK'}, "
-            f"DOMATES_SMTP_SIFRE={'var' if os.environ.get('DOMATES_SMTP_SIFRE') else 'YOK'}). {eposta} için kod: {kod}"
-        )
-        return
-    kullanici = _ayar("DOMATES_SMTP_KULLANICI")
-    sifre = _ayar("DOMATES_SMTP_SIFRE").replace(" ", "")  # Gmail uygulama şifresi boşluklu kopyalanabilir
-    sunucu = _ayar("DOMATES_SMTP_SUNUCU", "smtp.gmail.com")
-    port = int(_ayar("DOMATES_SMTP_PORT", "465"))
-    mesaj = EmailMessage()
-    mesaj["Subject"] = f"Şifre sıfırlama kodunuz: {kod}"
-    mesaj["From"] = f"Tarım Hastalık Karar Destek <{kullanici}>"
-    mesaj["To"] = eposta
-    mesaj.set_content(_kod_metni(ad, kod))
-    # Önce ayarlı port denenir; bağlantı kurulamazsa diğer Gmail portu (465 SSL <-> 587 STARTTLS).
-    # Bazı ağlar ve antivirüs "posta kalkanları" portlardan birini kesebiliyor.
-    portlar = [port] + [p for p in (465, 587) if p != port]
-    hatalar = []
-    for p in portlar:
-        try:
-            baglam = ssl.create_default_context()
-            if p == 465:
-                with smtplib.SMTP_SSL(sunucu, p, context=baglam, timeout=20) as smtp:
-                    smtp.login(kullanici, sifre)
-                    smtp.send_message(mesaj)
-            else:
-                with smtplib.SMTP(sunucu, p, timeout=20) as smtp:
-                    smtp.ehlo()
-                    smtp.starttls(context=baglam)
-                    smtp.ehlo()
-                    smtp.login(kullanici, sifre)
-                    smtp.send_message(mesaj)
-            _gunluk(f"Kod e-postası gönderildi: {kullanici} -> {eposta} ({sunucu}:{p})")
-            return
-        except smtplib.SMTPAuthenticationError as e:
-            # Şifre yanlışsa diğer portu denemenin anlamı yok
-            hatalar.append(f"{p}: {e!r}")
-            break
-        except Exception as e:  # e-posta hatası sunucuyu durdurmasın; günlüğe yazılır
-            hatalar.append(f"{p}: {e!r}")
-    _gunluk(f"E-posta GÖNDERİLEMEDİ: {kullanici} -> {eposta} ({sunucu}, şifre {len(sifre)} karakter): "
-            + " | ".join(hatalar))
+    else:
+        _gunluk(f"E-posta ayarı yok (veri/eposta_ayar.txt). {eposta} için kod: {kod}")
 
 
 def _kod_istek_kontrol(eposta: str):

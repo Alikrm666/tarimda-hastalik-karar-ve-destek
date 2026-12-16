@@ -3,9 +3,6 @@ package com.example.domates
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.Log
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -61,9 +58,6 @@ object HistoryFormat {
  * Her değişiklikten sonra kullanıcının hesabıyla eşitleme istenir (HistorySync);
  * yani Room, sunucudaki hesabın telefondaki önbelleğidir.
  *
- * Eski sürüm geçmişi gecmis.json dosyasında tutuyordu; ilk açılışta o kayıtlar
- * veritabanına taşınır ve dosya "gecmis_eski.json" olarak saklanır.
- *
  * Veritabanı işlemleri ana iş parçacığında çalıştırılamaz; bütün metotlar
  * arka plandan çağrılmalıdır.
  */
@@ -74,7 +68,6 @@ class HistoryStore(context: Context) {
     private val dao: AnalysisDao get() = AppDatabase.get(appContext).analysisDao()
 
     fun load(filter: HistoryFilter = HistoryFilter()): List<HistoryEntry> {
-        migrateLegacyIfNeeded()
         val since = filter.lastDays?.let { System.currentTimeMillis() - it * DAY_MS } ?: 0L
         return dao.filter(since, filter.disease, filter.onlySick)
             // Projeden çıkarılan hastalıklarla eski kayıtlar varsa gösterme
@@ -83,20 +76,17 @@ class HistoryStore(context: Context) {
     }
 
     fun get(id: Long): HistoryEntry? {
-        migrateLegacyIfNeeded()
         return dao.getById(id)?.toEntry()
     }
 
     /** Son [days] günde her sınıfın kaç kez görüldüğü: sınıf adı -> adet. */
     fun countsSince(days: Int): Map<String, Int> {
-        migrateLegacyIfNeeded()
         return dao.countsSince(System.currentTimeMillis() - days * DAY_MS)
             .filter { DiseaseNames.isSupported(it.hastalik) }
             .associate { it.hastalik to it.adet }
     }
 
     fun add(result: AnalysisResult, imageBytes: ByteArray?, lat: Double?, lon: Double?): Long {
-        migrateLegacyIfNeeded()
         val now = System.currentTimeMillis()
         val record = AnalysisRecord().apply {
             tarih = now
@@ -153,7 +143,6 @@ class HistoryStore(context: Context) {
     }
 
     fun unsyncedCount(): Int {
-        migrateLegacyIfNeeded()
         return dao.unsyncedCount()
     }
 
@@ -171,7 +160,6 @@ class HistoryStore(context: Context) {
 
     /** En son konumlu analiz (hava tahmini için yedek konum). */
     fun lastLocation(): Pair<Double, Double>? {
-        migrateLegacyIfNeeded()
         val r = dao.lastWithLocation() ?: return null
         val lat = r.enlem ?: return null
         val lon = r.boylam ?: return null
@@ -238,50 +226,6 @@ class HistoryStore(context: Context) {
         note = kullaniciNotu
     )
 
-    /** Eski gecmis.json kayıtlarını bir kereliğine veritabanına taşır. */
-    private fun migrateLegacyIfNeeded() {
-        if (migrationChecked) return
-        synchronized(lock) {
-            if (migrationChecked) return
-            val legacy = File(dir, "gecmis.json")
-            if (legacy.exists()) {
-                try {
-                    val arr = JSONArray(legacy.readText())
-                    val records = (0 until arr.length()).mapNotNull { i ->
-                        runCatching { legacyRecord(arr.getJSONObject(i)) }.getOrNull()
-                    }
-                    // Tek işlem: ya hepsi taşınır ya hiçbiri (yarım taşıma olmaz)
-                    val db = AppDatabase.get(appContext)
-                    db.runInTransaction { db.analysisDao().insertAll(records) }
-                    if (!legacy.renameTo(File(dir, "gecmis_eski.json"))) legacy.delete()
-                    Log.i(TAG, "${records.size} eski kayıt veritabanına taşındı")
-                } catch (e: Exception) {
-                    // Dosya bozuksa bir daha denenmesin diye kenara al
-                    Log.e(TAG, "Eski geçmiş taşınamadı", e)
-                    legacy.renameTo(File(dir, "gecmis_bozuk.json"))
-                }
-            }
-            migrationChecked = true
-        }
-    }
-
-    private fun legacyRecord(o: JSONObject): AnalysisRecord {
-        fun str(key: String): String? = if (o.isNull(key)) null else o.optString(key).takeIf { it.isNotEmpty() }
-        fun dbl(key: String): Double? = if (o.isNull(key)) null else o.optDouble(key).takeIf { !it.isNaN() }
-        return AnalysisRecord().apply {
-            tarih = o.getLong("id") // eski sürümde kimlik = kayıt zamanı
-            hastalik = o.optString("hastalik", "-")
-            guvenYuzde = Probability.parse(o.optString("skor", "-"))?.percent
-            sicaklikC = HistoryFormat.parseNumber(str("sicaklik"))
-            nemYuzde = HistoryFormat.parseNumber(str("nem"))
-            oneri = o.optString("oneri", "-")
-            konumMetni = str("konum")
-            enlem = dbl("lat")
-            boylam = dbl("lon")
-            fotoDosya = str("foto")
-        }
-    }
-
     private fun saveThumbnail(id: Long, bytes: ByteArray): String? = try {
         val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         val longest = maxOf(src.width, src.height)
@@ -297,12 +241,7 @@ class HistoryStore(context: Context) {
     }
 
     companion object {
-        private const val TAG = "Gecmis"
         private const val THUMB_SIDE = 480
         private const val DAY_MS = 24 * 60 * 60 * 1000L
-        private val lock = Any()
-
-        @Volatile
-        private var migrationChecked = false
     }
 }

@@ -14,7 +14,6 @@ object AppSettings {
     // Emülatörde 10.0.2.2 bilgisayarın kendisidir. Gerçek telefonda
     // bilgisayarın ağdaki IP adresini girin (örn. http://192.168.1.20:8000).
     const val DEFAULT_SERVER = "http://10.0.2.2:8000"
-    private const val ENDPOINT = "analyze-leaf/"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -33,9 +32,6 @@ object AppSettings {
     fun resetServer(context: Context) {
         prefs(context).edit().remove(KEY_SERVER).apply()
     }
-
-    fun analyzeUrl(context: Context): HttpUrl? =
-        "${serverBaseUrl(context).trim().trimEnd('/')}/".toHttpUrlOrNull()?.resolve(ENDPOINT)
 
     /** Sunucudaki başka bir ucun adresi, ör. url(context, "hesap/giris"). */
     fun url(context: Context, path: String): HttpUrl? =

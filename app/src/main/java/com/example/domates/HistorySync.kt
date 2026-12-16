@@ -88,8 +88,6 @@ object HistorySync {
         val store = HistoryStore(context)
         val dao = AppDatabase.get(context).analysisDao()
         var changed = false
-        // Eski sürümden kalan gecmis.json varsa önce veritabanına taşınsın
-        store.unsyncedCount()
 
         // 1. Telefonda yapılan silmeleri sunucuya ilet
         if (Account.isClearPending(context)) {
