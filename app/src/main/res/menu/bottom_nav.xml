@@ -13,6 +13,10 @@
         android:icon="@drawable/ic_nav_book"
         android:title="Hastalıklar" />
     <item
+        android:id="@+id/nav_spray"
+        android:icon="@drawable/ic_nav_calendar"
+        android:title="İlaçlama" />
+    <item
         android:id="@+id/nav_weather"
         android:icon="@drawable/ic_nav_weather"
         android:title="Hava ve Risk" />

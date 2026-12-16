@@ -1,4 +1,5 @@
 import io
+import json
 import os
 from typing import Optional
 
@@ -8,11 +9,19 @@ import tensorflow as tf
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
 
+from hesap import router as hesap_router
+
 app = FastAPI(title="Domates Hastalık Tespiti ve Karar Destek Sistemi")
+
+# Kullanıcı hesapları ve kullanıcıya özel analiz geçmişi (hesap.py)
+app.include_router(hesap_router)
 
 # Model dosyası. Başka bir model denemek için DOMATES_MODEL ortam değişkeni verilebilir.
 # Eski model: domates_hastalik_modeli_mobilenet.h5 (geri dönmek için bu satırı ona çevirin)
-MODEL_YOLU = os.environ.get("DOMATES_MODEL", os.path.join("egitim", "modeller", "domates_mobilenetv2_v2.h5"))
+# v4 (laboratuvar + tarla fotoğraflarıyla eğitilmiş) model dosyası varsa o, yoksa v2 kullanılır.
+_V4 = os.path.join("egitim", "modeller", "domates_mobilenetv2_v4_6sinif.h5")
+_V2 = os.path.join("egitim", "modeller", "domates_mobilenetv2_v2.h5")
+MODEL_YOLU = os.environ.get("DOMATES_MODEL", _V4 if os.path.exists(_V4) else _V2)
 
 # Konum gönderilmezse kullanılan varsayılan (Antalya)
 VARSAYILAN_ENLEM = 36.89
@@ -35,6 +44,15 @@ model = tf.keras.models.load_model(MODEL_YOLU, compile=False)
 _MODEL_CIKIS = model.output_shape[-1]
 if _MODEL_CIKIS < len(class_names):
     raise ValueError(f"Model {_MODEL_CIKIS} sınıf veriyor, {len(class_names)} bekleniyordu: {MODEL_YOLU}")
+
+# Güven kalibrasyonu (sıcaklık ölçekleme). Eğitim notebook'u modelin yanına
+# <model adı>_kalibrasyon.json yazar; dosya yoksa T=1 (değişiklik yok).
+SICAKLIK = 1.0
+_KALIBRASYON = os.path.splitext(MODEL_YOLU)[0] + "_kalibrasyon.json"
+if os.path.exists(_KALIBRASYON):
+    with open(_KALIBRASYON, encoding="utf-8") as _f:
+        SICAKLIK = float(json.load(_f).get("sicaklik", 1.0))
+print(f"Model: {MODEL_YOLU} | {_MODEL_CIKIS} sınıf | sıcaklık T={SICAKLIK}")
 
 
 def get_weather_data(latitude: float, longitude: float):
@@ -60,6 +78,10 @@ def predict_image(image_bytes):
     img_array = np.expand_dims(img_array, axis=0)
 
     probs = model.predict(img_array, verbose=0)[0]
+    if SICAKLIK != 1.0:
+        z = np.log(np.clip(probs, 1e-7, 1.0)) / SICAKLIK
+        z = np.exp(z - z.max())
+        probs = z / z.sum()
     # Eski 8 sınıflı modeller için: kullanılmayan son iki sınıf atılır. Yeniden normalize
     # EDİLMEZ; böylece görüntü çıkarılan bir sınıfa benziyorsa güven düşük kalır ve
     # kullanıcı "emin değil" uyarısı alır.

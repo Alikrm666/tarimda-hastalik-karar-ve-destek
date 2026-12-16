@@ -2,4 +2,6 @@
 <paths>
     <!-- Kameranın çektiği tam boy fotoğraf geçici olarak burada tutulur -->
     <cache-path name="camera" path="camera/" />
+    <!-- Geçmişin dışa aktarılan CSV dosyası paylaşılırken burada tutulur -->
+    <cache-path name="disa_aktar" path="disa-aktar/" />
 </paths>

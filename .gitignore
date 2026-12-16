@@ -30,3 +30,12 @@ venv/
 # Veri seti depoya konmaz
 PlantVillage/
 .kotlin/
+
+# v4 eğitim verisi (PlantDoc indirmesi ve temizlenmiş kopyalar)
+/sunucu/egitim/veri/
+
+# Sunucudaki kullanıcı hesapları, geçmiş ve fotoğraflar (kişisel veri, depoya konmaz)
+/sunucu/veri/
+
+# Temizlik öncesi yerel yedek (içinde gizli anahtar var, depoya konmaz)
+/temizlik-oncesi-yedek-*.zip

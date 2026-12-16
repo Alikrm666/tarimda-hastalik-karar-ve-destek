@@ -1,5 +1,6 @@
 package com.example.domates
 
+import android.util.Log
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -8,6 +9,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -15,6 +17,8 @@ import java.util.concurrent.TimeUnit
 class AnalysisException(message: String) : Exception(message)
 
 object AnalysisApi {
+
+    private const val TAG = "AnalysisApi"
 
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -37,14 +41,22 @@ object AnalysisApi {
 
         val (code, body) = try {
             client.newCall(request).execute().use { it.code to it.body?.string() }
-        } catch (e: IOException) {
+        } catch (e: SocketTimeoutException) {
+            Log.w(TAG, "Zaman aşımı: $url", e)
             throw AnalysisException(
-                "Analiz yapılamadı, bağlantı kurulamadı.\n" +
-                    "İnternet bağlantınızı kontrol edip tekrar deneyin.\n(${e.localizedMessage})"
+                "Sunucu zamanında yanıt vermedi. İnternetiniz yavaş olabilir; biraz bekleyip tekrar deneyin."
+            )
+        } catch (e: IOException) {
+            // Teknik ayrıntı (ör. "unexpected end of stream") sadece Logcat'e yazılır
+            Log.w(TAG, "Bağlantı hatası: $url", e)
+            throw AnalysisException(
+                "Analiz sunucusuna ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin. " +
+                    "Sorun sürerse sağ üstteki ayarlardan sunucu adresini kontrol edin."
             )
         }
         if (code !in 200..299 || body == null) {
-            throw AnalysisException("Analiz şu anda yapılamadı (hata kodu $code). Biraz sonra tekrar deneyin.")
+            Log.w(TAG, "Sunucu hata kodu döndürdü: $code")
+            throw AnalysisException("Sunucu şu anda analiz yapamıyor. Biraz sonra tekrar deneyin.")
         }
         return try {
             AnalysisResult.fromJson(JSONObject(body))

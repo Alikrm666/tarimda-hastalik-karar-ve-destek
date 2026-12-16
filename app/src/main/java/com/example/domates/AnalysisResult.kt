@@ -9,7 +9,9 @@ data class AnalysisResult(
     val temperature: String,
     val humidity: String,
     val recommendation: String,
-    val locationText: String?
+    val locationText: String?,
+    /** Cihazdaki modelin en olası 3 sonucu (sınıf, kalibre olasılık 0-1). Büyükten küçüğe. */
+    val topPredictions: List<Pair<String, Double>> = emptyList()
 ) {
     companion object {
         fun fromJson(json: JSONObject): AnalysisResult {
@@ -48,7 +50,12 @@ data class Probability(val percent: Double, val level: String, val lower: Int, v
         fun parse(raw: String): Probability? {
             val cleaned = raw.replace("%", "").replace(",", ".").trim()
             val value = cleaned.toDoubleOrNull() ?: return null
-            val percent = (if (value <= 1.0) value * 100 else value).coerceIn(0.0, 100.0)
+            return fromPercent(if (value <= 1.0) value * 100 else value)
+        }
+
+        /** 0-100 arası yüzdeden seviye ve aralık üretir. */
+        fun fromPercent(value: Double): Probability {
+            val percent = value.coerceIn(0.0, 100.0)
             val level = when {
                 percent >= 90 -> "Çok yüksek"
                 percent >= 75 -> "Yüksek"

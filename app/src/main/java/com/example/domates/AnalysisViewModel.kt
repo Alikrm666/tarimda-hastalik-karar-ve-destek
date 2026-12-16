@@ -4,18 +4,24 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.location.Location
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import java.util.concurrent.Executors
+
+/** Durum mesajının türü: ekranda renk ve simge buna göre seçilir. */
+enum class StatusKind { INFO, BUSY, SUCCESS, ERROR }
 
 /** Analiz ekranının durumu. Ekran döndüğünde de korunur. */
 data class AnalysisState(
     val bitmap: Bitmap? = null,
     val imageBytes: ByteArray? = null,
     val busy: Boolean = false,
-    val status: String? = DEFAULT_STATUS,
-    val result: AnalysisResult? = null
+    // Açılışta durum kartı gizli: boş fotoğraf alanı ve ipuçları kartı ne yapılacağını zaten anlatıyor
+    val status: String? = null,
+    val result: AnalysisResult? = null,
+    val statusKind: StatusKind = StatusKind.INFO
 ) {
     companion object {
         const val DEFAULT_STATUS =
@@ -34,14 +40,32 @@ class AnalysisViewModel(app: Application) : AndroidViewModel(app) {
     private val executor = Executors.newSingleThreadExecutor()
     private val history = HistoryStore(app)
 
+    /** Sonuç ekranında seçili sekme (ekran dönünce korunur). */
+    var resultTab = 0
+
+    init {
+        // Teşhis modeli (~10 MB) arka planda önceden yüklenir; ilk analiz beklemesin
+        executor.execute { LocalAnalyzer.warmUp(app) }
+    }
+
     private fun current() = _state.value ?: AnalysisState()
 
-    fun setStatus(text: String, busy: Boolean) {
-        _state.value = current().copy(status = text, busy = busy)
+    /** "Yeni Analiz Yap": fotoğraf ve sonuç temizlenir, ilk ekrana dönülür. */
+    fun reset() {
+        resultTab = 0
+        _state.value = AnalysisState()
+    }
+
+    fun setStatus(
+        text: String,
+        busy: Boolean,
+        kind: StatusKind = if (busy) StatusKind.BUSY else StatusKind.INFO
+    ) {
+        _state.value = current().copy(status = text, busy = busy, statusKind = kind)
     }
 
     fun loadImage(uri: Uri) {
-        val base = current().copy(busy = true, status = "Fotoğraf hazırlanıyor...")
+        val base = current().copy(busy = true, status = "Fotoğraf hazırlanıyor...", statusKind = StatusKind.BUSY)
         _state.value = base
         val resolver = getApplication<Application>().contentResolver
         executor.execute {
@@ -52,44 +76,62 @@ class AnalysisViewModel(app: Application) : AndroidViewModel(app) {
                         bitmap = bitmap,
                         imageBytes = bytes,
                         busy = false,
-                        status = "Fotoğraf hazır. \"Yaprağı Analiz Et\" düğmesine basın.",
-                        result = null
+                        status = "Fotoğraf hazır. Şimdi \"Yaprağı Analiz Et\" düğmesine basın.",
+                        result = null,
+                        statusKind = StatusKind.SUCCESS
                     )
                 )
             }.onFailure { e ->
-                _state.postValue(base.copy(busy = false, status = "Fotoğraf okunamadı: ${e.localizedMessage}"))
+                Log.w(TAG, "Fotoğraf okunamadı", e)
+                _state.postValue(
+                    base.copy(
+                        busy = false,
+                        status = "Bu fotoğraf açılamadı. Başka bir fotoğraf çekin veya seçin.",
+                        statusKind = StatusKind.ERROR
+                    )
+                )
             }
         }
     }
 
     fun analyze(location: Location?) {
         val bytes = current().imageBytes ?: return
-        val url = AppSettings.analyzeUrl(getApplication())
-        if (url == null) {
-            _state.value = current().copy(
-                busy = false,
-                status = "Sunucu adresi geçersiz. Sağ üstteki ayarlardan düzeltin."
-            )
-            return
-        }
-        val base = current().copy(busy = true, status = "Yaprak analiz ediliyor...", result = null)
+        val base = current().copy(
+            busy = true,
+            status = "Yaprak analiz ediliyor... Bu birkaç saniye sürebilir.",
+            result = null,
+            statusKind = StatusKind.BUSY
+        )
         _state.value = base
         val lat = location?.latitude
         val lon = location?.longitude
         executor.execute {
             try {
-                val result = AnalysisApi.analyze(url, bytes, lat, lon)
+                // Teşhis telefonda yapılır (internet gerekmez); sunucu yalnızca hesap ve geçmiş için
+                val result = LocalAnalyzer.analyze(getApplication(), bytes, lat, lon)
                 // Uygulamanın tanımadığı (kaldırılmış) sınıflar geçmişe kaydedilmez
                 if (DiseaseNames.isSupported(result.rawDisease)) {
                     runCatching { history.add(result, bytes, lat, lon) }
                 }
                 _state.postValue(base.copy(busy = false, status = null, result = result))
             } catch (e: AnalysisException) {
-                _state.postValue(base.copy(busy = false, status = e.message))
+                _state.postValue(base.copy(busy = false, status = e.message, statusKind = StatusKind.ERROR))
             } catch (e: Exception) {
-                _state.postValue(base.copy(busy = false, status = "Beklenmeyen hata: ${e.localizedMessage}"))
+                // Teknik ayrıntı kullanıcıya değil, geliştirici günlüğüne (Logcat) yazılır
+                Log.e(TAG, "Analiz sırasında beklenmeyen hata", e)
+                _state.postValue(
+                    base.copy(
+                        busy = false,
+                        status = "Bir sorun oluştu, analiz tamamlanamadı. Lütfen tekrar deneyin.",
+                        statusKind = StatusKind.ERROR
+                    )
+                )
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "Analiz"
     }
 
     override fun onCleared() {

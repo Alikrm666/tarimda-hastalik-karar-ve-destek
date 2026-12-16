@@ -1,0 +1,6 @@
+Test kümesi,n,v4 doğruluk,v4 ilk 3,v4 makro F1,v5 doğruluk,v5 ilk 3,v5 makro F1
+laboratuvar (PlantVillage),1403,0.9244,0.9957,0.9226,0.9879,0.9993,0.9867
+tarla: PlantDoc,49,0.4898,0.898,0.4576,0.6735,0.8776,0.6395
+tarla: Tomato-Village,164,0.2927,0.6829,0.1581,0.8841,0.9939,0.4334
+tarla: Bangladeş,137,0.3504,0.7737,0.3307,1.0,1.0,0.8333
+tarla: hepsi,350,0.3429,0.7486,0.3455,0.9,0.98,0.858

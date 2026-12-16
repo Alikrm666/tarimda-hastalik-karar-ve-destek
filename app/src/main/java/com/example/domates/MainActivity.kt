@@ -26,10 +26,14 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val KEY_TAB = "secili_sekme"
+        /** Bildirimden açılınca gidilecek sekme, ör. TAB_SPRAY. */
+        const val EXTRA_TAB = "acilacak_sekme"
+        const val TAB_SPRAY = "ilaclama"
         private val TABS = listOf(
             R.id.nav_analysis to "analiz",
             R.id.nav_history to "gecmis",
             R.id.nav_diseases to "hastaliklar",
+            R.id.nav_spray to TAB_SPRAY,
             R.id.nav_weather to "hava"
         )
     }
@@ -44,12 +48,22 @@ class MainActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
+        // Oturum yoksa önce giriş ekranı: her kullanıcı yalnızca kendi kayıtlarını görür
+        if (!Account.isLoggedIn(this)) {
+            openLogin()
+            return
+        }
         setContentView(R.layout.activity_main)
         applySystemBarInsets()
 
         bottomNav = findViewById(R.id.bottomNav)
         findViewById<ImageButton>(R.id.btnSettings).setOnClickListener { showSettings() }
+        // Uygulama zorla durdurulursa alarmlar silinir: her açılışta yeniden kurulur
+        SprayScheduler.rescheduleAll(this)
 
+        if (savedInstanceState == null && intent?.getStringExtra(EXTRA_TAB) == TAB_SPRAY) {
+            currentTab = R.id.nav_spray
+        }
         if (savedInstanceState == null) {
             // Dört sekmeyi bir kez ekle, sonra sadece göster/gizle: durumları korunur
             val tx = supportFragmentManager.beginTransaction()
@@ -70,6 +84,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Uygulama açıkken bildirime dokunulursa İlaçlama sekmesine geçilir. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getStringExtra(EXTRA_TAB) == TAB_SPRAY && ::bottomNav.isInitialized) {
+            bottomNav.selectedItemId = R.id.nav_spray
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!Account.isLoggedIn(this)) return
+        // Eşitleme başka cihazdan kayıt getirirse Geçmiş sekmesi yenilensin
+        HistorySync.onChanged = { historyFragment()?.refresh() }
+        HistorySync.onAuthLost = {
+            Toast.makeText(this, "Oturumunuz sona erdi. Lütfen yeniden giriş yapın.", Toast.LENGTH_LONG).show()
+            openLogin()
+        }
+        // Uygulama her öne geldiğinde hesapla eşitle (ör. internet yokken yapılan analizler)
+        HistorySync.request(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        HistorySync.onChanged = null
+        HistorySync.onAuthLost = null
+    }
+
+    private fun historyFragment() =
+        supportFragmentManager.findFragmentByTag("gecmis") as? HistoryFragment
+
+    private fun openLogin() {
+        startActivity(Intent(this, LoginActivity::class.java))
+        finish()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_TAB, currentTab)
@@ -79,6 +129,7 @@ class MainActivity : AppCompatActivity() {
         "gecmis" -> HistoryFragment()
         "hastaliklar" -> DiseasesFragment()
         "hava" -> WeatherFragment()
+        TAB_SPRAY -> SprayFragment()
         else -> AnalysisFragment()
     }
 
@@ -124,8 +175,32 @@ class MainActivity : AppCompatActivity() {
             setPadding(p, Ui.dp(ctx, 8), p, 0)
         }
 
+        // Hesap
+        box.addView(Ui.text(ctx, "HESAP", 11f, "#78909C", bold = true))
+        box.addView(Ui.text(ctx, Account.name(ctx), 16f, bold = true))
+        box.addView(Ui.text(ctx, Account.email(ctx), 14f, "#455A64"))
+        val syncStatus = Ui.text(ctx, "Eşitleme durumu denetleniyor...", 13f, "#546E7A", topMarginDp = 4)
+        box.addView(syncStatus)
+        showSyncStatus(syncStatus)
+        box.addView(Button(ctx).apply {
+            text = "Şimdi eşitle"
+            isAllCaps = false
+            setOnClickListener {
+                syncStatus.text = "Eşitleniyor..."
+                Thread {
+                    HistorySync.syncBlocking(applicationContext)
+                    runOnUiThread { showSyncStatus(syncStatus) }
+                }.start()
+            }
+        })
+        val logoutButton = Button(ctx).apply {
+            text = "Çıkış yap"
+            isAllCaps = false
+        }
+        box.addView(logoutButton)
+
         // Sunucu adresi
-        box.addView(Ui.text(ctx, "SUNUCU ADRESİ", 11f, "#78909C", bold = true))
+        box.addView(Ui.text(ctx, "SUNUCU ADRESİ (HESAP VE GEÇMİŞ EŞİTLEME)", 11f, "#78909C", bold = true, topMarginDp = 16))
         box.addView(
             Ui.text(
                 ctx,
@@ -148,7 +223,7 @@ class MainActivity : AppCompatActivity() {
             Ui.text(
                 ctx,
                 if (granted) "Açık: analizlerde ve hava tahmininde telefonunuzun konumu kullanılıyor."
-                else "Kapalı: sunucu varsayılan konumu kullanıyor.",
+                else "Kapalı: hava verisi için varsayılan konum (Antalya) kullanılıyor.",
                 14f
             )
         )
@@ -178,14 +253,14 @@ class MainActivity : AppCompatActivity() {
                 ctx,
                 "${getString(R.string.app_name)} · Sürüm $version\n\n" +
                     "Domates yapraklarındaki hastalıkları fotoğraftan tahmin eden ve hava koşullarına göre " +
-                    "öneri veren bir karar destek uygulamasıdır. Sonuçlar tahmindir; kesin teşhis ve ilaç " +
+                    "öneri veren bir karar destek uygulamasıdır. Teşhis telefonda yapılır, internet gerekmez. Sonuçlar tahmindir; kesin teşhis ve ilaç " +
                     "kullanımı için bir ziraat mühendisine danışın.\n\nHava tahmini verisi: Open-Meteo.",
                 13f, "#455A64", topMarginDp = 4
             )
         )
 
         val scroll = ScrollView(ctx).apply { addView(box) }
-        AlertDialog.Builder(ctx)
+        val dialog = AlertDialog.Builder(ctx)
             .setTitle("Ayarlar")
             .setView(scroll)
             .setPositiveButton("Kaydet") { _, _ ->
@@ -202,16 +277,89 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Kapat", null)
             .show()
+        logoutButton.setOnClickListener {
+            dialog.dismiss()
+            startLogout()
+        }
+    }
+
+    /** Ayarlardaki eşitleme satırı: kaç kayıt hesaba yüklenmeyi bekliyor? */
+    private fun showSyncStatus(target: android.widget.TextView) {
+        Thread {
+            val waiting = runCatching { HistoryStore(this).unsyncedCount() }.getOrDefault(0)
+            val error = HistorySync.lastError
+            runOnUiThread {
+                target.text = when {
+                    waiting == 0 -> "Tüm analizleriniz hesabınıza kaydedildi."
+                    error != null -> "$waiting analiz hesabınıza yüklenmeyi bekliyor. $error"
+                    else -> "$waiting analiz hesabınıza yüklenmeyi bekliyor."
+                }
+            }
+        }.start()
+    }
+
+    // ---------- Çıkış ----------
+
+    /**
+     * Çıkıştan önce bekleyen kayıtlar hesaba yüklenir. Yüklenemeyen kayıt varsa
+     * kullanıcı uyarılır, çünkü çıkışta telefondaki kopya silinir.
+     */
+    private fun startLogout() {
+        Toast.makeText(this, "Çıkış yapılıyor...", Toast.LENGTH_SHORT).show()
+        val app = applicationContext
+        Thread {
+            val outcome = HistorySync.syncBlocking(app)
+            val waiting = runCatching { HistoryStore(app).unsyncedCount() }.getOrDefault(0)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                when {
+                    // Oturum zaten düşmüşse onAuthLost giriş ekranını açar
+                    outcome == HistorySync.Outcome.AUTH_LOST -> Unit
+                    waiting == 0 && outcome == HistorySync.Outcome.OK -> finishLogout()
+                    else -> AlertDialog.Builder(this)
+                        .setTitle("Bazı kayıtlar yüklenemedi")
+                        .setMessage(
+                            "Sunucuya ulaşılamadığı için son değişiklikleriniz" +
+                                (if (waiting > 0) " ($waiting analiz)" else "") +
+                                " hesabınıza yüklenemedi. Şimdi çıkış yaparsanız bunlar bu telefondan silinir " +
+                                "ve geri getirilemez.\n\nİnternet bağlantınızı kontrol edip tekrar denemeniz önerilir."
+                        )
+                        .setPositiveButton("Vazgeç", null)
+                        .setNegativeButton("Yine de çık") { _, _ -> finishLogout() }
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    private fun finishLogout() {
+        val app = applicationContext
+        val token = Account.token(app)
+        HistorySync.onChanged = null
+        HistorySync.onAuthLost = null
+        Account.clearSession(app)
+        // İlaçlama takvimleri de bu telefondaki kullanıcıya ait: çıkışta alarmlarla birlikte silinir
+        SprayScheduler.cancelAll(app)
+        SprayStore.clear(app)
+        Thread {
+            // Sunucudaki oturum da kapatılır; ulaşılamazsa telefondaki çıkış yine geçerlidir
+            if (token != null) runCatching { AccountApi.logout(app, token) }
+            // Telefonu başkası kullanabilir: yerel kopya silinir, hesaptaki kayıtlar durur
+            runCatching { HistoryStore(app).clearLocal() }
+            Account.clearPending(app)
+            Account.setLocalOwner(app, null)
+            runOnUiThread { openLogin() }
+        }.start()
     }
 
     private fun confirmClearHistory() {
         AlertDialog.Builder(this)
-            .setMessage("Tüm analiz geçmişi ve fotoğrafları silinsin mi? Bu işlem geri alınamaz.")
+            .setMessage("Tüm analiz geçmişi ve fotoğrafları hesabınızdan da silinsin mi? Bu işlem geri alınamaz.")
             .setPositiveButton("Sil") { _, _ ->
                 Thread {
                     HistoryStore(this).clear()
                     runOnUiThread {
-                        (supportFragmentManager.findFragmentByTag("gecmis") as? HistoryFragment)?.refresh()
+                        historyFragment()?.refresh()
                         Toast.makeText(this, "Geçmiş silindi", Toast.LENGTH_SHORT).show()
                     }
                 }.start()
