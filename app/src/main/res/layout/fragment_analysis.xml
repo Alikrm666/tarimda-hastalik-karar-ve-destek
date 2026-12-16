@@ -1,9 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Analiz ekranı iki görünümden oluşur ve aynı anda yalnızca biri görünür:
-    1. scrollRoot   : fotoğraf çekme / seçme (tek ekrana sığar, kaydırma gerekmez)
-    2. resultScroll : sonuç özeti + sekmeler (Ne yapmalı / Hastalık bilgisi / Nasıl ilerler)
--->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -22,7 +17,6 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <!-- Başlık ve kısa açıklama: ekranın amacı ilk bakışta anlaşılsın -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -32,7 +26,6 @@
             android:textSize="22sp"
             android:textStyle="bold" />
 
-        <!-- 3 adımlı ilerleme göstergesi: kullanıcı nerede olduğunu ve sırada ne olduğunu görür -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -78,7 +71,6 @@
                 android:textSize="14sp" />
         </LinearLayout>
 
-        <!-- Fotoğraf alanı: boşken ne yapılacağını söyler, dokununca kamera açılır -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardPhoto"
             android:layout_width="match_parent"
@@ -140,7 +132,6 @@
             </FrameLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Fotoğraf seçme: birincil (dolu) ve ikincil (çerçeveli) eylem ayrımı -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -182,7 +173,6 @@
                 app:strokeWidth="1.5dp" />
         </LinearLayout>
 
-        <!-- Ana eylem: fotoğraf yokken gri ve "Önce fotoğraf seçin" yazar -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnAnalyze"
             android:layout_width="match_parent"
@@ -197,7 +187,6 @@
             android:textStyle="bold"
             app:cornerRadius="12dp" />
 
-        <!-- Durum kartı: bilgi / bekleme / başarı / hata tek yerde, renk + simge + metinle -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardStatus"
             android:layout_width="match_parent"
@@ -264,7 +253,6 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- İpuçları tek satır: dokununca açılır (ekranda yer kaplamaz) -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnTips"
             style="@style/Widget.Material3.Button.TextButton"
@@ -295,7 +283,6 @@
         android:orientation="vertical"
         android:padding="12dp">
 
-        <!-- Özet: fotoğraf, sonuç, ihtimal ve hava tek kartta -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -448,7 +435,6 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Karar destek önerisi: en önemli bilgi, sekmelerin üstünde hep görünür -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardRecommendation"
             android:layout_width="match_parent"
@@ -485,7 +471,6 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Ayrıntılar sekmelerde: alt alta uzun kartlar yerine bir seferde biri -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardTabs"
             android:layout_width="match_parent"
@@ -511,7 +496,6 @@
                     app:tabSelectedTextColor="#1B5E20"
                     app:tabTextColor="#546E7A" />
 
-                <!-- Sekme 1: Ne yapmalı -->
                 <LinearLayout
                     android:id="@+id/panelSteps"
                     android:layout_width="match_parent"
@@ -548,7 +532,6 @@
                         android:textColor="#263238"
                         android:textSize="14sp" />
 
-                    <!-- Teşhisten sonra ilaçlama takvimi ve bildirim -->
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSprayReminder"
                         android:layout_width="match_parent"
@@ -574,7 +557,6 @@
                         android:textSize="12sp" />
                 </LinearLayout>
 
-                <!-- Sekme 2: Hastalık bilgisi -->
                 <LinearLayout
                     android:id="@+id/panelAbout"
                     android:layout_width="match_parent"
@@ -624,7 +606,6 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <!-- Sekme 3: Hastalık yaprakta nasıl ilerler (animasyon) -->
                 <LinearLayout
                     android:id="@+id/panelAnimation"
                     android:layout_width="match_parent"

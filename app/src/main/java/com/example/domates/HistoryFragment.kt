@@ -35,16 +35,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
-/**
- * Analiz geçmişi: özet, yayılma uyarısı, ay takvimi (analiz yapılan günler
- * noktayla işaretli), seçilen günün analizleri, sonuç süzgeci, ayrıntı ekranı
- * (not ekleme, silme) ve CSV olarak dışa aktarma.
- *
- * Tüm analizler bir arada listelenmez: kullanıcı takvimden bir gün seçer, yalnız o
- * günün analizleri açılır. İlk açılışta en son analiz yapılan gün seçili gelir.
- */
 class HistoryFragment : Fragment(R.layout.fragment_list) {
-
     private lateinit var container: LinearLayout
     private lateinit var store: HistoryStore
     private val executor = Executors.newSingleThreadExecutor()
@@ -55,22 +46,14 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
     private val dayTitle = SimpleDateFormat("d MMMM yyyy, EEEE", tr)
     private val monthTitle = SimpleDateFormat("LLLL yyyy", tr)
 
-    /** Sonuç süzgeci; ekran dönünce korunur. Dönem artık takvimden seçilir. */
     private var filter = HistoryFilter()
 
-    /**
-     * Kullanıcının takvimden seçtiği gün (yyyyMMdd). null ise en son analiz yapılan gün
-     * gösterilir; böylece yeni bir analizden sonra sekmeye dönünce o gün açılır.
-     */
     private var selectedDay: Int? = null
 
-    /** Takvimde gösterilen ay (yıl * 12 + ay); null ise seçili günün ayı. */
     private var shownMonth: Int? = null
 
-    /** Ekrandaki (süzülmüş) kayıtlar: dışa aktarma bunları kullanır. */
     private var shown: List<HistoryEntry> = emptyList()
 
-    /** Ay değiştirirken veritabanını yeniden okumadan çizmek için son veri. */
     private var lastData: ScreenData? = null
     private var lastThumbs: Map<Long, Bitmap?> = emptyMap()
 
@@ -106,7 +89,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         executor.shutdown()
     }
 
-    /** Veritabanından okuyup ekranı yeniden çizer (okuma arka planda yapılır). */
     fun refresh() {
         if (executor.isShutdown) return
         val f = filter
@@ -114,7 +96,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         executor.execute {
             val data = runCatching {
                 val total = store.load()
-                // Takvim noktaları: gün -> o gün hastalıklı sonuç var mı
                 val days = HashMap<Int, Boolean>()
                 total.forEach { e ->
                     val k = dayKey(e.time)
@@ -152,15 +133,10 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
 
     private class ScreenData(
         val totalCount: Int,
-        /** Ekranda listelenen gün (yyyyMMdd). */
         val day: Int,
-        /** En son analiz yapılan gün; geçmiş boşsa null. */
         val latestDay: Int?,
-        /** Analiz yapılan günler -> o gün hastalıklı sonuç çıktı mı. */
         val days: Map<Int, Boolean>,
-        /** Seçili gündeki analiz sayısı (sonuç süzgecinden önce). */
         val dayTotal: Int,
-        /** Seçili günün, sonuç süzgecine uyan analizleri. */
         val entries: List<HistoryEntry>,
         val last30: Map<String, Int>,
         val last14: Map<String, Int>,
@@ -174,7 +150,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         val ctx = requireContext()
         container.removeAllViews()
         container.addView(Ui.text(ctx, "Analiz Geçmişi", 20f, GREEN_DARK, bold = true))
-        // Tek satır: kayıtların hesaba yüklenip yüklenmediği
         val waiting = data?.unsynced ?: 0
         container.addView(
             Ui.text(
@@ -222,16 +197,11 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         data.entries.forEach { e -> container.addView(row(e, thumbs[e.id])) }
     }
 
-    /** Ay değiştirmek veritabanını okumayı gerektirmez: elde olan veriyle yeniden çizer. */
     private fun redraw() {
         if (!isAdded || view == null) return
         render(lastData, lastThumbs)
     }
 
-    /**
-     * Son 30 günün özeti tek satırda (dokununca hastalıklara göre dökümü açılır) ve
-     * aynı hastalık tekrar ediyorsa tek satırlık yayılma uyarısı.
-     */
     private fun addSummary(data: ScreenData) {
         val ctx = requireContext()
         val total30 = data.last30.values.sum()
@@ -259,7 +229,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         }
         container.addView(card)
 
-        // Aynı hastalık son 14 günde 2+ kez görüldüyse uyar
         data.last14.filter { it.key != "Saglikli" && it.value >= 2 }.forEach { (raw, n) ->
             val (warn, w) = Ui.card(ctx, background = "#FFF3E0", topMarginDp = 8)
             compact(w)
@@ -276,11 +245,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         }
     }
 
-    /**
-     * Ay takvimi: analiz yapılan günlerin altında nokta (kırmızı = o gün hastalık
-     * çıktı, yeşil = hepsi sağlıklı). Bir güne dokununca o günün analizleri açılır.
-     * Kütüphane kullanılmaz; 7 sütunlu satırlar kodla kurulur.
-     */
     private fun addCalendar(data: ScreenData) {
         val ctx = requireContext()
         val month = shownMonth ?: monthOf(data.day)
@@ -293,7 +257,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         val p = Ui.dp(ctx, 10)
         inner.setPadding(p, Ui.dp(ctx, 6), p, p)
 
-        // Başlık: ‹  Aralık 2026  ›
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -318,7 +281,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         })
         inner.addView(header)
 
-        // Hafta günleri (Pazartesi ile başlar)
         val names = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz").forEach { n ->
             names.addView(Ui.text(ctx, n, 11f, GREY, bold = true).apply {
@@ -328,7 +290,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         }
         inner.addView(names)
 
-        // Ayın ilk günü haftanın kaçıncı günü (Pzt = 0)
         val lead = (first.get(Calendar.DAY_OF_WEEK) + 5) % 7
         val daysInMonth = first.getActualMaximum(Calendar.DAY_OF_MONTH)
         var day = 1 - lead
@@ -353,7 +314,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
             inner.addView(week)
         }
 
-        // Alt satır: renk açıklaması + en son analiz gününe kısayol
         val foot = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -429,7 +389,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
                 else -> setTextColor(Color.parseColor("#90A4AE"))
             }
         })
-        // Analiz olan günün altında renkli nokta; olmayan günde boşluk (hizalama bozulmasın)
         cell.addView(if (sick != null) dot(if (sick) RED else GREEN_DOT) else View(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(Ui.dp(ctx, 6), Ui.dp(ctx, 6))
         })
@@ -468,14 +427,12 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         refresh()
     }
 
-    /** Kartın iç boşluğunu azaltır: aynı ekrana daha çok satır sığar. */
     private fun compact(inner: LinearLayout) {
         val h = Ui.dp(inner.context, 12)
         val v = Ui.dp(inner.context, 10)
         inner.setPadding(h, v, h, v)
     }
 
-    /** Sonuç süzgeci: seçili günün analizlerine uygulanır. */
     private fun addFilters(data: ScreenData) {
         val result = chipGroup()
         result.addView(chip("Tüm sonuçlar", filter.disease == null && !filter.onlySick) {
@@ -487,7 +444,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         result.addView(chip("Sağlıklı", filter.disease == "Saglikli") {
             filter = filter.copy(disease = "Saglikli", onlySick = false)
         })
-        // Yalnızca geçmişte gerçekten görülen hastalıklar seçenek olarak çıkar
         DiseaseNames.diseases.filter { it in data.allDiseases }.forEach { raw ->
             result.addView(chip(DiseaseNames.display(raw), filter.disease == raw) {
                 filter = filter.copy(disease = raw, onlySick = false)
@@ -496,7 +452,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         container.addView(scrollRow(result, topMarginDp = 8))
     }
 
-    /** Süzgeç çipleri alt alta satırlara yayılmak yerine yana kaydırılan tek satırda durur. */
     private fun scrollRow(group: ChipGroup, topMarginDp: Int) = HorizontalScrollView(requireContext()).apply {
         isHorizontalScrollBarEnabled = false
         layoutParams = LinearLayout.LayoutParams(
@@ -528,7 +483,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         }
     }
 
-    /** "16 Aralık 2026, Çarşamba · 3 analiz" başlığı ve dışa aktarma düğmesi. */
     private fun addListHeader(day: Int, count: Int) {
         val ctx = requireContext()
         val bar = LinearLayout(ctx).apply {
@@ -564,7 +518,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         inner.orientation = LinearLayout.HORIZONTAL
         inner.gravity = Gravity.CENTER_VERTICAL
 
-        // Sol kenarda sonuca göre renkli şerit
         inner.addView(View(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(Ui.dp(ctx, 4), Ui.dp(ctx, 56)).apply {
                 marginEnd = Ui.dp(ctx, 10)
@@ -703,7 +656,6 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
             .show()
     }
 
-    /** Ekrandaki (seçili günün) kayıtları CSV olarak paylaşır (e-posta, Drive, WhatsApp...). */
     private fun exportShown() {
         val ctx = requireContext().applicationContext
         val entries = shown
@@ -728,13 +680,11 @@ class HistoryFragment : Fragment(R.layout.fragment_list) {
         }
     }
 
-    /** Zamanı gün anahtarına çevirir: 16 Aralık 2026 -> 20261216 (telefonun saat diliminde). */
     private fun dayKey(time: Long): Int {
         val c = Calendar.getInstance().apply { timeInMillis = time }
         return c.get(Calendar.YEAR) * 10000 + (c.get(Calendar.MONTH) + 1) * 100 + c.get(Calendar.DAY_OF_MONTH)
     }
 
-    /** Gün anahtarının ayı: yıl * 12 + ay (0-11). */
     private fun monthOf(key: Int): Int = (key / 10000) * 12 + (key / 100 % 100 - 1)
 
     private fun dayLabel(key: Int): String {

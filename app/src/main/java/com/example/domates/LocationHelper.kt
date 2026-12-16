@@ -20,7 +20,6 @@ object LocationHelper {
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
-    /** İzin varsa telefonun konumunu alır; yoksa ya da 5 sn içinde alınamazsa null verir. */
     fun fetch(context: Context, onResult: (Location?) -> Unit) {
         if (!hasPermission(context)) { onResult(null); return }
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -30,7 +29,6 @@ object LocationHelper {
             LocationManager.PASSIVE_PROVIDER
         ).filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
 
-        // 1) Yakın zamanda bilinen konum varsa onu kullan
         val nowNanos = SystemClock.elapsedRealtimeNanos()
         val lastKnown = providers.mapNotNull { p ->
             try { lm.getLastKnownLocation(p) } catch (e: SecurityException) { null }
@@ -38,7 +36,6 @@ object LocationHelper {
             .maxByOrNull { it.elapsedRealtimeNanos }
         if (lastKnown != null) { onResult(lastKnown); return }
 
-        // 2) Yoksa anlık konum iste, en fazla 5 saniye bekle
         val provider = providers.firstOrNull { it != LocationManager.PASSIVE_PROVIDER }
         if (provider == null) { onResult(null); return }
 

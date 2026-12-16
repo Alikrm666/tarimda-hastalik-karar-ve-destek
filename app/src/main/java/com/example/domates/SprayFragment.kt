@@ -27,14 +27,11 @@ import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
 import java.util.concurrent.Executors
 
-/** Alt menüdeki "İlaçlama" sekmesi: kurulan ilaçlama takvimleri. */
 class SprayFragment : Fragment(R.layout.fragment_list) {
-
     private lateinit var container: LinearLayout
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
-    // Hava tahmini sekme açıldıkça değil, en fazla yarım saatte bir alınır
     private var weather: Map<String, SprayDayWeather>? = null
     private var weatherTriedAt = 0L
     private var weatherLoading = false
@@ -54,7 +51,6 @@ class SprayFragment : Fragment(R.layout.fragment_list) {
 
     override fun onResume() {
         super.onResume()
-        // Bildirimden ya da telefon ayarlarından dönünce güncel durumu göster
         if (!isHidden) refresh()
     }
 
@@ -177,7 +173,6 @@ class SprayFragment : Fragment(R.layout.fragment_list) {
             weatherLine(ctx, next.date)?.let { inner.addView(it) }
         }
 
-        // Hasat bekleme süresi
         plan.harvestDate()?.let { harvest ->
             val left = SprayDates.fromToday(harvest)
             val txt = if (left > 0) {
@@ -188,7 +183,6 @@ class SprayFragment : Fragment(R.layout.fragment_list) {
             inner.addView(Ui.text(ctx, txt, 13f, if (left > 0) "#6D4C41" else "#2E7D32", topMarginDp = 6))
         }
 
-        // Tüm ilaçlama günleri
         val list = plan.doses.mapIndexed { i, d ->
             if (d.doneOn != null) "✓  ${i + 1}. ilaçlama: ${SprayDates.short(d.doneOn)} yapıldı"
             else "○  ${i + 1}. ilaçlama: ${SprayDates.short(d.date)}"
@@ -198,7 +192,6 @@ class SprayFragment : Fragment(R.layout.fragment_list) {
             Ui.text(ctx, "${plan.intervalDays} günde bir  ·  hatırlatma saati ${plan.timeText}", 12f, "#90A4AE", topMarginDp = 4)
         )
 
-        // Düğmeler
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -285,7 +278,6 @@ class SprayFragment : Fragment(R.layout.fragment_list) {
             .show()
     }
 
-    /** Sıradaki ilaçlama 7 gün içindeyse o günün yağmur ve rüzgâr tahminini getirir. */
     private fun loadWeatherIfNeeded(plans: List<SprayPlan>) {
         val ctx = context ?: return
         val soon = plans.mapNotNull { it.next }.any { SprayDates.fromToday(it.date) in -3..6 }
@@ -310,13 +302,7 @@ class SprayFragment : Fragment(R.layout.fragment_list) {
     }
 }
 
-/** Analiz sonucundan açılan "İlaçlama takvimi oluştur" penceresi. */
 object SprayPlanDialog {
-
-    /**
-     * @param uncertain teşhis ihtimali düşükse uyarı gösterilir
-     * @param onSaved takvim kaydedilip alarm kurulduktan sonra çağrılır
-     */
     fun show(ctx: Context, disease: String, uncertain: Boolean, onSaved: (SprayPlan) -> Unit) {
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -424,7 +410,6 @@ object SprayPlanDialog {
                     minute = minute,
                     waitDays = waitDays
                 )
-                // Aynı hastalığın eski (devam eden) takvimi yenisiyle değiştirilir
                 SprayStore.all(ctx).filter { it.disease == disease && !it.finished }.forEach {
                     SprayScheduler.cancel(ctx, it)
                     SprayStore.delete(ctx, it.id)
@@ -440,7 +425,6 @@ object SprayPlanDialog {
     private fun label(ctx: Context, text: String) =
         Ui.text(ctx, text, 11f, "#78909C", bold = true, topMarginDp = 14)
 
-    /** Yatay seçenek düğmeleri. Dönen fonksiyon seçili sıranın numarasını verir. */
     private fun choices(ctx: Context, labels: List<String>, selected: Int): Pair<RadioGroup, () -> Int> {
         val group = RadioGroup(ctx).apply { orientation = RadioGroup.HORIZONTAL }
         val ids = labels.mapIndexed { i, text ->

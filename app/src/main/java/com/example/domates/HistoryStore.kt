@@ -10,12 +10,10 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-/** Geçmişteki tek bir analiz (ekranların kullandığı hali). */
 data class HistoryEntry(
     val id: Long,
     val time: Long,
     val rawDisease: String,
-    /** Güven skoru, 0-100 arası yüzde. */
     val confidence: Double?,
     val temperatureC: Double?,
     val humidityPercent: Double?,
@@ -32,37 +30,21 @@ data class HistoryEntry(
     val humidityText: String get() = humidityPercent?.let { "%${HistoryFormat.number(it)}" } ?: "-"
 }
 
-/** Geçmiş listesinin süzgeci. */
 data class HistoryFilter(
-    /** Yalnızca bu sınıf (ör. "Gec_Yaniklik"); hepsi için null. */
     val disease: String? = null,
-    /** Sağlıklı sonuçları gizle. */
     val onlySick: Boolean = false,
-    /** Son kaç gün; hepsi için null. */
     val lastDays: Int? = null
 )
 
 object HistoryFormat {
-    /** 24.0 -> "24", 24.5 -> "24.5" */
     fun number(v: Double): String =
         if (v == Math.floor(v)) v.toLong().toString() else String.format(Locale.US, "%.1f", v)
 
-    /** "24.5 °C", "%60", "%87.3" gibi metinlerden sayıyı alır. */
     fun parseNumber(raw: String?): Double? =
         raw?.let { Regex("-?\\d+(?:[.,]\\d+)?").find(it)?.value?.replace(",", ".")?.toDoubleOrNull() }
 }
 
-/**
- * Analiz geçmişinin tek giriş kapısı (repository). Kayıtlar Room veritabanında
- * ("analizler" tablosu), küçük fotoğraflar uygulamanın kendi klasöründe tutulur.
- * Her değişiklikten sonra kullanıcının hesabıyla eşitleme istenir (HistorySync);
- * yani Room, sunucudaki hesabın telefondaki önbelleğidir.
- *
- * Veritabanı işlemleri ana iş parçacığında çalıştırılamaz; bütün metotlar
- * arka plandan çağrılmalıdır.
- */
 class HistoryStore(context: Context) {
-
     private val appContext = context.applicationContext
     private val dir = File(appContext.filesDir, "gecmis").apply { mkdirs() }
     private val dao: AnalysisDao get() = AppDatabase.get(appContext).analysisDao()
@@ -70,7 +52,6 @@ class HistoryStore(context: Context) {
     fun load(filter: HistoryFilter = HistoryFilter()): List<HistoryEntry> {
         val since = filter.lastDays?.let { System.currentTimeMillis() - it * DAY_MS } ?: 0L
         return dao.filter(since, filter.disease, filter.onlySick)
-            // Projeden çıkarılan hastalıklarla eski kayıtlar varsa gösterme
             .filter { DiseaseNames.isSupported(it.hastalik) }
             .map { it.toEntry() }
     }
@@ -79,7 +60,6 @@ class HistoryStore(context: Context) {
         return dao.getById(id)?.toEntry()
     }
 
-    /** Son [days] günde her sınıfın kaç kez görüldüğü: sınıf adı -> adet. */
     fun countsSince(days: Int): Map<String, Int> {
         return dao.countsSince(System.currentTimeMillis() - days * DAY_MS)
             .filter { DiseaseNames.isSupported(it.hastalik) }
@@ -99,7 +79,6 @@ class HistoryStore(context: Context) {
             enlem = lat
             boylam = lon
             fotoDosya = imageBytes?.let { saveThumbnail(now, it) }
-            // Bütün cihazlarda aynı kalan kimlik; kayıt hesaba bu kimlikle yüklenir
             bulutKimligi = UUID.randomUUID().toString()
             esitlendi = false
         }
@@ -113,7 +92,6 @@ class HistoryStore(context: Context) {
         HistorySync.request(appContext)
     }
 
-    /** Kaydı telefondan siler; hesaptan silinmesi için de sıraya koyar. */
     fun delete(id: Long) {
         val record = dao.getById(id) ?: return
         record.bulutKimligi?.let { Account.addPendingDelete(appContext, it) }
@@ -121,22 +99,17 @@ class HistoryStore(context: Context) {
         HistorySync.request(appContext)
     }
 
-    /** Bütün geçmişi telefondan ve (bağlantı gelince) hesaptan siler. */
     fun clear() {
         clearLocal()
         if (Account.isLoggedIn(appContext)) Account.setClearPending(appContext, true)
         HistorySync.request(appContext)
     }
 
-    // ---------- Eşitlemenin kullandığı yardımcılar (hesaba dokunmazlar) ----------
-
-    /** Yalnızca telefondaki kopyayı siler (ör. kayıt başka cihazda silinmişse). */
     fun deleteLocal(record: AnalysisRecord) {
         record.fotoDosya?.let { File(dir, it).delete() }
         dao.deleteById(record.id)
     }
 
-    /** Telefondaki bütün kayıtları siler; hesaptakiler durur (çıkış yapılırken kullanılır). */
     fun clearLocal() {
         dao.deleteAll()
         dir.listFiles()?.forEach { if (it.name.startsWith("foto_")) it.delete() }
@@ -148,7 +121,6 @@ class HistoryStore(context: Context) {
 
     fun photoFile(name: String?): File? = name?.let { File(dir, it) }?.takeIf { it.exists() }
 
-    /** Hesaptan indirilen fotoğrafı kaydeder ve dosya adını döner. */
     fun savePhotoBytes(cloudId: String, bytes: ByteArray): String {
         val name = "foto_$cloudId.jpg"
         FileOutputStream(File(dir, name)).use { it.write(bytes) }
@@ -158,7 +130,6 @@ class HistoryStore(context: Context) {
     fun imageFile(entry: HistoryEntry): File? =
         entry.imageFile?.let { File(dir, it) }?.takeIf { it.exists() }
 
-    /** En son konumlu analiz (hava tahmini için yedek konum). */
     fun lastLocation(): Pair<Double, Double>? {
         val r = dao.lastWithLocation() ?: return null
         val lat = r.enlem ?: return null
@@ -166,10 +137,6 @@ class HistoryStore(context: Context) {
         return lat to lon
     }
 
-    /**
-     * Verilen kayıtları Excel'in açabildiği bir CSV dosyasına yazar ve dosyayı döner.
-     * Dosya önbellek klasöründedir; FileProvider ile paylaşılır.
-     */
     fun exportCsv(entries: List<HistoryEntry>): File {
         val outDir = File(appContext.cacheDir, "disa-aktar").apply { mkdirs() }
         outDir.listFiles()?.forEach { it.delete() }
@@ -177,7 +144,6 @@ class HistoryStore(context: Context) {
         val file = File(outDir, "analiz_gecmisi_$stamp.csv")
         val date = SimpleDateFormat("dd.MM.yyyy", Locale.US)
         val time = SimpleDateFormat("HH:mm", Locale.US)
-        // Türkçe Excel ayırıcı olarak noktalı virgül, ondalık için virgül bekler
         fun num(v: Double?) = v?.let { String.format(Locale.US, "%.2f", it).replace('.', ',') } ?: ""
         fun coord(v: Double?) = v?.let { String.format(Locale.US, "%.5f", it).replace('.', ',') } ?: ""
         fun cell(v: String?): String {
@@ -185,7 +151,7 @@ class HistoryStore(context: Context) {
             return "\"" + t.replace("\"", "\"\"") + "\""
         }
         file.bufferedWriter(Charsets.UTF_8).use { w ->
-            w.write("﻿") // Excel Türkçe karakterleri doğru okusun
+            w.write("﻿")
             w.write("Kayıt No;Tarih;Saat;Sonuç;Güven (%);İhtimal Seviyesi;Sıcaklık (°C);Nem (%);Enlem;Boylam;Not;Öneri\r\n")
             entries.forEach { e ->
                 val d = Date(e.time)

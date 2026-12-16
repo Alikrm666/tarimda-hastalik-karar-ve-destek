@@ -6,7 +6,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.text.HtmlCompat
 
 object DiseaseDialogs {
-
     private fun esc(t: String) = TextUtils.htmlEncode(t)
 
     private fun infoHtml(info: DiseaseInfo) = buildString {
@@ -17,7 +16,6 @@ object DiseaseDialogs {
         info.note?.let { append("<br><br><b>Önemli</b><br>").append(esc(it)) }
     }
 
-    /** Analiz sonucundaki ⓘ: yalnızca hastalık bilgisi. */
     fun showInfo(context: Context, rawDisease: String) {
         val info = DiseaseInfoRepository.get(rawDisease) ?: return
         AlertDialog.Builder(context)
@@ -27,7 +25,6 @@ object DiseaseDialogs {
             .show()
     }
 
-    /** Hastalıklar sekmesi: bilgi + ne yapmalı + ilaçla mücadele. */
     fun showFull(context: Context, rawDisease: String) {
         val info = DiseaseInfoRepository.get(rawDisease)
         val advice = DiseaseAdviceRepository.get(rawDisease)

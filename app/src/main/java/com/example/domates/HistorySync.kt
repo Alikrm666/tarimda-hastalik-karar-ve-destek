@@ -8,19 +8,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Telefondaki geçmişi (Room) kullanıcının sunucudaki hesabıyla eşitler.
- *
- * Çalışma mantığı ("önce yerel"): her analiz önce telefondaki veritabanına yazılır,
- * böylece internet olmasa da kaybolmaz. Eşitleme arka planda üç adımda yapılır:
- *   1. Telefonda silinen kayıtlar sunucudan silinir.
- *   2. Henüz yüklenmemiş (yeni ya da notu değişmiş) kayıtlar sunucuya yüklenir.
- *   3. Sunucudaki liste indirilir: telefonda olmayanlar eklenir (yeni telefona geçiş),
- *      başka cihazda silinenler telefondan da silinir.
- * Bağlantı yoksa hiçbir şey kaybolmaz; bir sonraki denemede kaldığı yerden sürer.
- */
 object HistorySync {
-
     private const val TAG = "Esitleme"
 
     enum class Outcome { OK, NOT_LOGGED_IN, AUTH_LOST, FAILED }
@@ -30,20 +18,16 @@ object HistorySync {
     private val queued = AtomicBoolean(false)
     private val lock = Any()
 
-    /** Eşitleme telefondaki kayıtları değiştirdiğinde (ana iş parçacığında) çağrılır. */
     @Volatile
     var onChanged: (() -> Unit)? = null
 
-    /** Sunucu oturumu geçersiz saydığında çağrılır: kullanıcı yeniden giriş yapmalı. */
     @Volatile
     var onAuthLost: (() -> Unit)? = null
 
-    /** Son denemenin hatası (kullanıcıya gösterilecek metin); sorun yoksa null. */
     @Volatile
     var lastError: String? = null
         private set
 
-    /** Arka planda eşitleme ister. Art arda gelen istekler tek çalışmada birleşir. */
     fun request(context: Context) {
         val app = context.applicationContext
         if (!Account.isLoggedIn(app)) return
@@ -54,7 +38,6 @@ object HistorySync {
         }
     }
 
-    /** Eşitlemeyi çağıran iş parçacığında yapar (ana iş parçacığında çağırmayın). */
     fun syncBlocking(context: Context): Outcome {
         val app = context.applicationContext
         synchronized(lock) {
@@ -66,8 +49,6 @@ object HistorySync {
                 Outcome.OK
             } catch (e: ApiException) {
                 if (e.isAuthError) {
-                    // Oturum sunucuda yok (ör. başka yerden çıkış yapıldı): yeniden giriş gerekir.
-                    // Telefondaki kayıtlar silinmez; aynı hesapla girilince yüklenirler.
                     Account.clearSession(app)
                     main.post { onAuthLost?.invoke() }
                     Outcome.AUTH_LOST
@@ -83,13 +64,11 @@ object HistorySync {
         }
     }
 
-    /** Asıl iş. Telefondaki kayıtlar değiştiyse true döner. */
     private fun syncOnce(context: Context, token: String): Boolean {
         val store = HistoryStore(context)
         val dao = AppDatabase.get(context).analysisDao()
         var changed = false
 
-        // 1. Telefonda yapılan silmeleri sunucuya ilet
         if (Account.isClearPending(context)) {
             AccountApi.deleteAll(context, token)
             Account.setClearPending(context, false)
@@ -99,22 +78,18 @@ object HistorySync {
             Account.removePendingDelete(context, cloudId)
         }
 
-        // 2. Yüklenmemiş kayıtları hesaba yükle
         dao.unsynced().forEach { r ->
             val cloudId = r.bulutKimligi ?: UUID.randomUUID().toString().also {
-                // Eski sürümden kalan kayıtlara kimlik ilk yüklemede verilir
                 dao.setCloudId(r.id, it)
             }
             AccountApi.upload(context, token, r, cloudId, store.photoFile(r.fotoDosya))
             dao.markSynced(r.id, r.kullaniciNotu)
         }
 
-        // 3. Sunucudaki listeyi al ve telefonu ona göre güncelle
         val remote = AccountApi.list(context, token)
         val remoteIds = remote.mapTo(HashSet()) { it.cloudId }
         val deleting = Account.pendingDeletes(context)
 
-        // Başka cihazda silinmiş kayıtlar bu telefondan da silinir
         dao.synced().forEach { r ->
             if (r.bulutKimligi != null && r.bulutKimligi !in remoteIds) {
                 store.deleteLocal(r)
@@ -147,7 +122,6 @@ object HistorySync {
                     dao.setNoteFromCloud(local.id, c.note)
                     changed = true
                 }
-                // Daha önce indirilemeyen fotoğrafı yeniden dene
                 if (c.hasPhoto && store.photoFile(local.fotoDosya) == null) {
                     if (downloadPhoto(context, token, store, dao, local.id, c.cloudId)) changed = true
                 }
@@ -156,7 +130,6 @@ object HistorySync {
         return changed
     }
 
-    /** Fotoğraf inmezse kayıt yine de eklenir; fotoğraf sonraki eşitlemede yeniden denenir. */
     private fun downloadPhoto(
         context: Context, token: String, store: HistoryStore, dao: AnalysisDao, id: Long, cloudId: String
     ): Boolean = try {

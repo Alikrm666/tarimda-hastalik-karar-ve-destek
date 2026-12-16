@@ -2,19 +2,7 @@ package com.example.domates
 
 import kotlin.math.ceil
 
-/**
- * Sunucudaki Python kodunun kullandığı Pillow `Image.resize((224, 224))` (BICUBIC) işleminin
- * birebir Kotlin karşılığı (Pillow 12.3.0, src/libImaging/Resample.c).
- *
- * Neden: Android'in Bitmap.createScaledBitmap'i farklı (bilinear) küçültür. Model sunucuda
- * Pillow ile küçültülmüş görüntülerle değerlendirildi; tarla test fotoğraflarında bilinear
- * küçültme tahminlerin ~%13'ünü değiştirdi. Bu sınıf aynı katsayıları, aynı sabit noktalı
- * (22 bit) aritmetiği ve aynı yuvarlamayı kullanır; çıktı Pillow ile piksel piksel aynıdır.
- *
- * Android'e bağımlı değildir (saf Kotlin), bilgisayarda Pillow ile karşılaştırılarak test edildi.
- */
 object PillowResize {
-
     private const val PRECISION_BITS = 32 - 8 - 2
     private const val BICUBIC_SUPPORT = 2.0
 
@@ -28,7 +16,6 @@ object PillowResize {
 
     private class Coeffs(val ksize: Int, val bounds: IntArray, val kk: IntArray)
 
-    /** Pillow: precompute_coeffs + normalize_coeffs_8bpc. */
     private fun precompute(inSize: Int, outSize: Int): Coeffs {
         val in0 = 0.0
         val in1 = inSize.toDouble()
@@ -70,10 +57,6 @@ object PillowResize {
         return if (s < 0) 0 else if (s > 255) 255 else s
     }
 
-    /**
-     * [argb] (w*h, Android Bitmap.getPixels biçimi) görüntüsünü outW x outH boyutuna küçültür.
-     * Dönüş: 0xFFRRGGBB biçiminde outW*outH piksel.
-     */
     fun resize(argb: IntArray, w: Int, h: Int, outW: Int, outH: Int): IntArray {
         require(argb.size >= w * h) { "Piksel dizisi kısa" }
         val needHorizontal = outW != w
@@ -87,7 +70,6 @@ object PillowResize {
 
         if (needHorizontal || needVertical) vert = precompute(h, outH)
 
-        // 1) Yatay geçiş (Pillow 12.3: her zaman önce yatay), yalnızca gereken satırlar
         if (needHorizontal) {
             val v = vert!!
             yboxFirst = v.bounds[0]
@@ -122,7 +104,6 @@ object PillowResize {
             srcH = rows
         }
 
-        // 2) Dikey geçiş
         if (needVertical) {
             val v = vert!!
             val out = IntArray(outW * outH)
@@ -149,7 +130,6 @@ object PillowResize {
             return out
         }
         if (needHorizontal) return src
-        // Boyut zaten aynı: Pillow kopya döndürür
         return IntArray(outW * outH) { i -> argb[i] or (0xFF shl 24) }
     }
 }

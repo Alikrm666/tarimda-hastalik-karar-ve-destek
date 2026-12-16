@@ -36,10 +36,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
-    // Room: analiz geçmişi için yerel SQLite veritabanı
     implementation("androidx.room:room-runtime:2.8.5")
     annotationProcessor("androidx.room:room-compiler:2.8.5")
-    // LiteRT (TensorFlow Lite): yaprak teşhisi telefonda, internetsiz
     implementation("com.google.ai.edge.litert:litert:1.4.2")
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)

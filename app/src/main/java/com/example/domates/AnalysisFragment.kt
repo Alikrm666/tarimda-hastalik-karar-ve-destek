@@ -26,7 +26,6 @@ import com.google.android.material.tabs.TabLayout
 import java.io.File
 
 class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
-
     private lateinit var vm: AnalysisViewModel
 
     private lateinit var scrollRoot: ScrollView
@@ -70,10 +69,8 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
     private lateinit var diseaseAnimation: DiseaseAnimationView
     private lateinit var txtAnimationCaption: TextView
 
-    // Sekmeler her sonuç için bir kez kurulur (her ekran güncellemesinde baştan kurulmasın)
     private var tabsResult: AnalysisResult? = null
 
-    // Sonuçta gösterilecek sekmeler: (başlık, panel). Sağlıklı sonuçta bazıları olmayabilir.
     private var panels: List<Pair<String, View>> = emptyList()
     private var buildingTabs = false
 
@@ -81,18 +78,15 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         if (uri != null) vm.loadImage(uri)
     }
 
-    // TakePicture tam çözünürlüklü fotoğrafı verdiğimiz dosyaya yazar
     private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = vm.pendingCameraUri
         if (success && uri != null) vm.loadImage(uri)
     }
 
-    // Konum izni sorulduktan sonra (verilse de verilmese de) analize devam edilir
     private val locationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ -> startAnalysis() }
 
-    // İlaçlama hatırlatıcısı kurulunca bildirim izni (Android 13+) istenir
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -177,14 +171,12 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
             vm.state.value?.result?.rawDisease?.let { DiseaseDialogs.showInfo(requireContext(), it) }
         }
         view.findViewById<View>(R.id.btnNewAnalysis).setOnClickListener { vm.reset() }
-        // Ekran boyutu değişince (ör. telefon döndürülünce) fotoğraf alanı yeniden boyutlanır
         scrollRoot.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom - top != oldBottom - oldTop) fitPhotoCard()
         }
 
         btnCamera.setOnClickListener { launchCamera() }
         btnSelect.setOnClickListener { pickImage.launch("image/*") }
-        // Boş fotoğraf alanına dokunmak da kamerayı açar (büyük dokunma hedefi)
         cardPhoto.setOnClickListener { launchCamera() }
 
         val openInfo = View.OnClickListener {
@@ -199,11 +191,9 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         vm.state.observe(viewLifecycleOwner) { render(it) }
     }
 
-    /** Konum izni ilk seferde sorulur, sonra analiz başlar. "Tekrar Dene" de buraya gelir. */
     private fun onAnalyzeClicked() {
         val ctx = requireContext()
         if (!LocationHelper.hasPermission(ctx) && !AppSettings.wasLocationAsked(ctx)) {
-            // İzni yalnızca bir kez soruyoruz; reddedilirse konum gönderilmez
             AppSettings.setLocationAsked(ctx)
             locationPermission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
         } else {
@@ -238,9 +228,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         }
     }
 
-    // ---------- Ekranı durumdan çiz ----------
-
-    /** Düğme metinleri durumu anlatır; işlem sürerken fotoğraf düğmeleri kilitlenir. */
     private fun renderButtons(s: AnalysisState) {
         val hasPhoto = s.imageBytes != null
         btnCamera.isEnabled = !s.busy
@@ -256,7 +243,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         }
     }
 
-    /** Durum kartı: tür (bilgi / bekleme / başarı / hata) renk, simge ve metinle birlikte verilir. */
     private fun renderStatus(s: AnalysisState) {
         val text = s.status
         if (text == null) {
@@ -281,14 +267,12 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
             imgStatus.imageTintList = ColorStateList.valueOf(Color.parseColor(tint))
         }
         txtStatus.setTextColor(Color.parseColor(if (kind == StatusKind.ERROR) "#B71C1C" else "#263238"))
-        // Hata sonrası fotoğraf hâlâ duruyorsa tek dokunuşla yeniden denenebilir
         btnRetry.visibility =
             if (kind == StatusKind.ERROR && s.imageBytes != null) View.VISIBLE else View.GONE
     }
 
     private data class StatusStyle(val bg: String, val stroke: String, val icon: Int?, val tint: String)
 
-    /** 1 Fotoğraf → 2 Analiz → 3 Sonuç: tamamlanan adım ✓, şu anki adım vurgulu. */
     private fun renderSteps(s: AnalysisState) {
         val current = when {
             s.result != null -> 3
@@ -312,10 +296,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         }
     }
 
-    /**
-     * Fotoğraf alanını ekranda kalan boşluğa göre boyutlar: ekranın tamamı kaydırmadan
-     * görünür. Çok küçük ekranda alan en az 150dp kalır ve ekran kaydırılabilir olur.
-     */
     private fun fitPhotoCard() {
         scrollRoot.post {
             if (view == null) return@post
@@ -353,7 +333,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
     private fun render(s: AnalysisState) {
         if (s.bitmap != null) imgLeaf.setImageBitmap(s.bitmap) else imgLeaf.setImageDrawable(null)
         emptyPhoto.visibility = if (s.bitmap == null) View.VISIBLE else View.GONE
-        // Fotoğraf varken alana yanlışlıkla dokunmak fotoğrafı değiştirmesin
         cardPhoto.isClickable = s.bitmap == null && !s.busy
         cardPhoto.isFocusable = cardPhoto.isClickable
         renderButtons(s)
@@ -362,7 +341,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
 
         val r = s.result
         if (r == null) {
-            // Fotoğraf ekranı
             scrollRoot.visibility = View.VISIBLE
             resultScroll.visibility = View.GONE
             diseaseAnimation.stop()
@@ -370,7 +348,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
             fitPhotoCard()
             return
         }
-        // Sonuç ekranı: fotoğraf küçük resme iner, ayrıntılar sekmelerde
         scrollRoot.visibility = View.GONE
         resultScroll.visibility = View.VISIBLE
         if (s.bitmap != null) imgResult.setImageBitmap(s.bitmap) else imgResult.setImageDrawable(null)
@@ -397,10 +374,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         }
     }
 
-    /**
-     * Model, uygulamada desteklenmeyen bir sınıf döndürürse (ör. projeden çıkarılan hastalıklar)
-     * çökmeden "belirlenemedi" gösterilir; hastalık adı, öneri ve sekmeler gösterilmez.
-     */
     private fun showUnsupported() {
         txtDisease.text = "Sonuç belirlenemedi"
         btnDiseaseInfo.visibility = View.GONE
@@ -414,7 +387,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         tabsResult = null
     }
 
-    /** Sonuca göre sekmeleri kurar: yalnızca içeriği olan sekmeler gösterilir. */
     private fun buildTabs(r: AnalysisResult) {
         val advice = DiseaseAdviceRepository.get(r.rawDisease)
         val list = mutableListOf<Pair<String, View>>()
@@ -425,7 +397,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
             txtAdviceChemicalTitle.visibility = if (hasChemical) View.VISIBLE else View.GONE
             txtAdviceChemical.visibility = if (hasChemical) View.VISIBLE else View.GONE
             txtAdviceChemical.text = advice.chemical ?: ""
-            // Sağlıklı sonuçta ilaçlama yok: hatırlatıcı düğmesi yalnızca hastalıkta görünür
             btnSprayReminder.visibility = if (hasChemical) View.VISIBLE else View.GONE
             updateSprayButton(r.rawDisease)
             list += "Ne yapmalı" to panelSteps
@@ -436,7 +407,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
 
         listOf(panelSteps, panelAbout, panelAnimation).forEach { it.visibility = View.GONE }
         cardTabs.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
-        // Tek sekme varsa sekme çubuğuna gerek yok
         tabs.visibility = if (list.size > 1) View.VISIBLE else View.GONE
         buildingTabs = true
         tabs.removeAllTabs()
@@ -459,7 +429,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         }
     }
 
-    /** Teşhis edilen hastalık için ilaçlama takvimi penceresini açar. */
     private fun openSprayPlan() {
         val r = vm.state.value?.result ?: return
         val ctx = requireContext()
@@ -480,7 +449,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         }
     }
 
-    /** Seçilen sekmenin panelini gösterir; animasyon yalnızca kendi sekmesi açıkken oynar. */
     private fun showPanel(index: Int) {
         val selected = panels.getOrNull(index)?.second
         panels.forEach { (_, panel) -> panel.visibility = if (panel === selected) View.VISIBLE else View.GONE }
@@ -504,7 +472,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         txtRecommendationTitle.text = title
     }
 
-    /** Plantix'teki gibi: ana sonucun altında diğer 2 olası sonuç ve ihtimalleri. */
     private fun showAlternatives(r: AnalysisResult) {
         val others = r.topPredictions.drop(1).filter { DiseaseNames.isSupported(it.first) }
         if (others.isEmpty()) {
@@ -528,7 +495,6 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
             txtProbabilityRange.text = "Fotoğrafı yeniden çekip tekrar deneyin."
             return
         }
-        // Sağlıklıda yüksek ihtimal iyi haber (yeşil), hastalıkta kötü haber (kırmızı)
         val color = when {
             p.percent < 50 -> "#90A4AE"
             healthy -> "#2E7D32"

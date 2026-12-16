@@ -1,19 +1,11 @@
 package com.example.domates
 
-/**
- * Sunucudaki main.py `karar_destek` ve `analyze_leaf` metin kurallarının birebir Kotlin karşılığı.
- * Teşhis artık telefonda yapıldığı için öneri de telefonda üretilir. Kurallar değişirse
- * sunucudaki main.py ile birlikte güncelleyin.
- */
 object KararDestek {
-
-    /** Güven skoru bunun altındaysa kullanıcı uyarılır (main.py DUSUK_GUVEN_ESIGI). */
     const val DUSUK_GUVEN_ESIGI = 0.60
 
     private fun arasinda(deger: Double?, alt: Double, ust: Double): Boolean =
         deger != null && alt <= deger && deger <= ust
 
-    /** Hastalık + hava koşullarına göre kural tabanlı öneri (main.py karar_destek). */
     fun oneri(disease: String, temp: Double?, humidity: Double?): String {
         val nemYuksek = humidity != null && humidity > 85
 
@@ -83,7 +75,6 @@ object KararDestek {
         return "$disease tespit edildi. İlgili hastalık için yerel tarım protokolüne göre müdahale edin."
     }
 
-    /** main.py analyze_leaf: düşük güven uyarısı ve hava verisi yok notu eklenmiş son metin. */
     fun sonMetin(disease: String, confidence: Double, temp: Double?, humidity: Double?): String {
         var action = oneri(disease, temp, humidity)
         if (confidence < DUSUK_GUVEN_ESIGI) {

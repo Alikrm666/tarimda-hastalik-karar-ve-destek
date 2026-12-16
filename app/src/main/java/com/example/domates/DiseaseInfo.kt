@@ -1,6 +1,5 @@
 package com.example.domates
 
-/** Analiz sonucundaki ⓘ simgesine dokununca gösterilen hastalık bilgileri. */
 data class DiseaseInfo(
     val title: String,
     val cause: String,
@@ -10,7 +9,6 @@ data class DiseaseInfo(
 )
 
 object DiseaseInfoRepository {
-
     private val info = mapOf(
         "Saglikli" to DiseaseInfo(
             title = "Sağlıklı Yaprak",
@@ -86,9 +84,7 @@ object DiseaseInfoRepository {
     fun get(rawName: String): DiseaseInfo? = info[rawName]
 }
 
-/** Sunucudaki sınıf adlarını ekranda gösterilecek adlara çevirir. */
 object DiseaseNames {
-    /** Hastalıklar sekmesindeki sıra (sağlıklı hariç). */
     val diseases = listOf(
         "Gec_Yaniklik",
         "Erken_Yaniklik",
@@ -97,7 +93,6 @@ object DiseaseNames {
         "Yaprak_Kufu"
     )
 
-    /** Uygulamanın tanıdığı sonuçlar. Model başka bir sınıf döndürürse "belirlenemedi" gösterilir. */
     fun isSupported(raw: String): Boolean = raw == "Saglikli" || raw in diseases
 
     fun display(raw: String): String = when (raw) {

@@ -6,9 +6,8 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.Locale
 
-/** Bir günün hava tahmini. */
 data class DayForecast(
-    val date: String,          // 2026-12-08
+    val date: String,
     val weatherCode: Int?,
     val tMax: Double?,
     val tMin: Double?,
@@ -16,15 +15,12 @@ data class DayForecast(
     val rainMm: Double?,
     val rainProbability: Int?,
     val humidityMean: Double?,
-    val wetHours: Int          // nemin %90 ve üzeri olduğu saat sayısı (yaprak ıslaklığı için yaklaşık ölçü)
+    val wetHours: Int
 )
 
-/** level: 1 = orta, 2 = yüksek */
 data class DiseaseRisk(val rawDisease: String, val level: Int, val reason: String)
 
 object WeatherService {
-
-    /** Open-Meteo'dan 7 günlük tahmin alır. Engelleyici çağrı: arka planda çalıştırın. */
     fun fetch(lat: Double, lon: Double): List<DayForecast> {
         val url = "https://api.open-meteo.com/v1/forecast".toHttpUrl().newBuilder()
             .addQueryParameter("latitude", String.format(Locale.US, "%.4f", lat))
@@ -49,7 +45,6 @@ object WeatherService {
         val daily = json.getJSONObject("daily")
         val days = daily.getJSONArray("time")
 
-        // Saatlik nemi günlere böl
         val humidityByDay = mutableMapOf<String, MutableList<Double>>()
         json.optJSONObject("hourly")?.let { hourly ->
             val times = hourly.optJSONArray("time")
@@ -104,13 +99,7 @@ object WeatherService {
     }
 }
 
-/**
- * Hava koşullarına göre basit hastalık riski kuralları.
- * Eşikler, uygulamadaki hastalık bilgi metinlerindeki koşullarla uyumludur.
- * Bunlar tahmini uyarılardır; sera içi koşullar dışarıdan farklı olabilir.
- */
 object WeatherRisk {
-
     private fun Double?.inRange(lo: Double, hi: Double) = this != null && this >= lo && this <= hi
 
     fun risksFor(d: DayForecast): List<DiseaseRisk> {
@@ -119,7 +108,6 @@ object WeatherRisk {
         val rh = d.humidityMean
         val t = d.tMean
 
-        // Geç yanıklık: serin ve çok nemli/ıslak
         if (t.inRange(10.0, 25.0)) {
             if (d.wetHours >= 10 || (rain >= 2.0 && rh != null && rh >= 80)) {
                 risks += DiseaseRisk("Gec_Yaniklik", 2, "Serin ve çok nemli hava, yapraklar uzun süre ıslak kalabilir")
@@ -127,7 +115,6 @@ object WeatherRisk {
                 risks += DiseaseRisk("Gec_Yaniklik", 1, "Serin ve nemli hava")
             }
         }
-        // Erken yanıklık: sıcak ve nemli / yağışlı
         if (t.inRange(20.0, 30.0)) {
             if (d.wetHours >= 6 || rain >= 2.0) {
                 risks += DiseaseRisk("Erken_Yaniklik", 2, "Ilık-sıcak hava ve yağış/çiy")
@@ -135,7 +122,6 @@ object WeatherRisk {
                 risks += DiseaseRisk("Erken_Yaniklik", 1, "Ilık ve nemli hava")
             }
         }
-        // Bakteriyel leke: ılık ve yağışlı
         if (t.inRange(22.0, 32.0)) {
             if (t.inRange(24.0, 30.0) && rain >= 5.0) {
                 risks += DiseaseRisk("Bakteriyel_Leke", 2, "Ilık hava ve kuvvetli yağış (su sıçraması)")
@@ -143,7 +129,6 @@ object WeatherRisk {
                 risks += DiseaseRisk("Bakteriyel_Leke", 1, "Ilık ve yağışlı hava")
             }
         }
-        // Septorya: ılık ve nemli
         if (t.inRange(18.0, 27.0)) {
             if (rain >= 2.0 && rh != null && rh >= 80) {
                 risks += DiseaseRisk("Septorya_Yaprak_Lekesi", 2, "Ilık, yağışlı ve nemli hava")
@@ -151,7 +136,6 @@ object WeatherRisk {
                 risks += DiseaseRisk("Septorya_Yaprak_Lekesi", 1, "Ilık ve nemli hava")
             }
         }
-        // Yaprak küfü: çok yüksek nem (özellikle sera)
         if (rh != null && t.inRange(18.0, 27.0)) {
             if (rh >= 85) {
                 risks += DiseaseRisk("Yaprak_Kufu", 2, "Nem %85'in üzerinde (seralarda daha da yüksek olabilir)")

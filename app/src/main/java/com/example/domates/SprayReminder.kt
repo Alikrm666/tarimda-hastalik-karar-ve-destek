@@ -25,13 +25,6 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
-/*
- * İlaçlama hatırlatıcısı: teşhisten sonra kurulan ilaçlama takvimi ve bildirimleri.
- * Her şey telefonda çalışır (AlarmManager + bildirim), sunucu veya ücretli servis gerekmez.
- * Takvimler SharedPreferences'ta JSON olarak tutulur.
- */
-
-/** Takvimdeki tek bir ilaçlama günü. doneOn: ilaçlamanın yapıldığı gün (yapılmadıysa null). */
 data class SprayDose(val date: String, val doneOn: String? = null)
 
 data class SprayPlan(
@@ -40,7 +33,6 @@ data class SprayPlan(
     val intervalDays: Int,
     val hour: Int,
     val minute: Int,
-    /** İlacın etiketindeki hasat öncesi bekleme süresi (gün). Girilmediyse null. */
     val waitDays: Int?,
     val doses: List<SprayDose>
 ) {
@@ -50,7 +42,6 @@ data class SprayPlan(
     val doneCount: Int get() = doses.count { it.doneOn != null }
     val lastDone: String? get() = doses.lastOrNull { it.doneOn != null }?.doneOn
 
-    /** Son ilaçlamadan sonra bekleme süresi dolunca hasat edilebilecek en erken gün. */
     fun harvestDate(): String? {
         val wait = waitDays ?: return null
         val last = lastDone ?: return null
@@ -59,11 +50,9 @@ data class SprayPlan(
 
     val timeText: String get() = String.format(Locale.US, "%02d:%02d", hour, minute)
 
-    /** Bildirim ve PendingIntent kimliği. */
     val requestCode: Int get() = (id % Int.MAX_VALUE).toInt()
 }
 
-/** Günler "yyyy-MM-dd" metni olarak tutulur (minSdk 24, java.time yok). */
 object SprayDates {
     private val TR: Locale = Locale.forLanguageTag("tr-TR")
     private fun iso() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -86,22 +75,18 @@ object SprayDates {
         return of(c)
     }
 
-    /** to - from, gün olarak (yaz saati geçişlerinde de doğru: yuvarlanır). */
     fun between(from: String, to: String): Int =
         ((cal(to).timeInMillis - cal(from).timeInMillis) / 3_600_000.0 / 24.0).roundToInt()
 
     fun fromToday(day: String): Int = between(today(), day)
 
-    /** Verilen gün ve saatin zamanı (ms). */
     fun at(day: String, hour: Int, minute: Int): Long = cal(day).apply {
         set(Calendar.HOUR_OF_DAY, hour)
         set(Calendar.MINUTE, minute)
     }.timeInMillis
 
-    /** "17 Aralık Perşembe" */
     fun pretty(day: String): String = SimpleDateFormat("d MMMM EEEE", TR).format(cal(day).time)
 
-    /** "17 Ara" */
     fun short(day: String): String = SimpleDateFormat("d MMM", TR).format(cal(day).time)
 
     fun relative(day: String): String {
@@ -116,13 +101,7 @@ object SprayDates {
     }
 }
 
-/** Takvim oluşturma ve güncelleme kuralları. */
 object SprayPlanner {
-
-    /**
-     * Önerilen ilaçlama aralığı (gün). Koruyucu ilaçlarda etiketlerde genelde 7-14 gün yazar;
-     * hızlı yayılan Geç Yanıklık ve Bakteriyel Lekede kısa aralık seçilir. Etiket her zaman önceliklidir.
-     */
     fun defaultInterval(disease: String): Int = when (disease) {
         "Gec_Yaniklik", "Bakteriyel_Leke" -> 7
         else -> 10
@@ -146,7 +125,6 @@ object SprayPlanner {
         doses = (0 until count).map { SprayDose(SprayDates.add(startDay, it * intervalDays)) }
     )
 
-    /** Sıradaki ilaçlama bugün yapıldı. Sonraki günler bugüne göre yeniden hesaplanır. */
     fun markDone(plan: SprayPlan): SprayPlan {
         val idx = plan.nextIndex
         if (idx < 0) return plan
@@ -161,7 +139,6 @@ object SprayPlanner {
         return plan.copy(doses = doses)
     }
 
-    /** Sıradaki ilaçlamayı (gecikmişse yarına) bir gün ileri alır; sonrakiler de kayar. */
     fun postpone(plan: SprayPlan): SprayPlan {
         val next = plan.next ?: return plan
         val today = SprayDates.today()
@@ -173,7 +150,6 @@ object SprayPlanner {
     }
 }
 
-/** Takvimleri telefonda saklar. */
 object SprayStore {
     private const val PREFS = "ilaclama"
     private const val KEY = "takvimler"
@@ -192,7 +168,6 @@ object SprayStore {
 
     fun get(ctx: Context, id: Long): SprayPlan? = all(ctx).firstOrNull { it.id == id }
 
-    /** Aynı hastalık için devam eden takvim (yeni takvim bunun yerine geçer). */
     fun activeFor(ctx: Context, disease: String): SprayPlan? =
         all(ctx).firstOrNull { it.disease == disease && !it.finished }
 
@@ -252,10 +227,7 @@ object SprayStore {
     }
 }
 
-/** İlaçlama günü için hava: yağmur ilacı yıkar, rüzgâr ilacı sürükler. */
 data class SprayDayWeather(val rainProbability: Int?, val rainMm: Double?, val windMaxKmh: Double?) {
-
-    /** İlaçlamaya engel bir durum varsa çiftçi dilinde uyarı, yoksa null. */
     fun warning(): String? {
         val msgs = mutableListOf<String>()
         val prob = rainProbability ?: 0
@@ -281,10 +253,8 @@ data class SprayDayWeather(val rainProbability: Int?, val rainMm: Double?, val w
 }
 
 object SprayWeather {
-    // Bildirim arka planda kısa sürede bitmeli: istek en fazla 8 saniye bekler
     private val client by lazy { AnalysisApi.client.newBuilder().callTimeout(8, TimeUnit.SECONDS).build() }
 
-    /** Open-Meteo'dan 7 günlük yağış ve rüzgâr tahmini: gün -> hava. Engelleyici çağrı. */
     fun fetch(lat: Double, lon: Double): Map<String, SprayDayWeather> {
         val url = "https://api.open-meteo.com/v1/forecast".toHttpUrl().newBuilder()
             .addQueryParameter("latitude", String.format(Locale.US, "%.4f", lat))
@@ -313,18 +283,15 @@ object SprayWeather {
         }
     }
 
-    /** Bildirim için konum: son analizin konumu (arka planda GPS istemiyoruz). */
     fun lastPlace(ctx: Context): Pair<Double, Double>? =
         runCatching { HistoryStore(ctx).lastLocation() }.getOrNull()
 }
 
-/** Alarmları kurar ve kaldırır. Tam saat izni gerekmez: setAndAllowWhileIdle kullanılır. */
 object SprayScheduler {
     const val EXTRA_PLAN = "takvim_id"
     const val ACTION_REMIND = "com.example.domates.ILACLAMA_HATIRLAT"
     const val ACTION_DONE = "com.example.domates.ILACLAMA_YAPILDI"
 
-    /** İlaçlama yapılmadıysa en fazla bu kadar gün, her sabah yeniden hatırlatılır. */
     private const val MAX_LATE_DAYS = 3
 
     private fun pending(ctx: Context, plan: SprayPlan, action: String): PendingIntent {
@@ -339,7 +306,6 @@ object SprayScheduler {
 
     fun donePendingIntent(ctx: Context, plan: SprayPlan) = pending(ctx, plan, ACTION_DONE)
 
-    /** Sıradaki hatırlatma zamanı; hatırlatma saati geçtiyse ertesi gün (gecikme hatırlatması). */
     fun nextTrigger(plan: SprayPlan, now: Long = System.currentTimeMillis()): Long? {
         val dose = plan.next ?: return null
         var day = dose.date
@@ -364,7 +330,6 @@ object SprayScheduler {
         NotificationManagerCompat.from(ctx).cancel(plan.requestCode)
     }
 
-    /** Telefon yeniden başlayınca, uygulama güncellenince ve uygulama açılınca çağrılır. */
     fun rescheduleAll(ctx: Context) {
         SprayStore.all(ctx).forEach { schedule(ctx, it) }
     }
@@ -433,12 +398,10 @@ object SprayNotifier {
         try {
             NotificationManagerCompat.from(ctx).notify(plan.requestCode, notification)
         } catch (e: SecurityException) {
-            // İzin bu arada kaldırıldıysa sessizce geç
         }
     }
 }
 
-/** Hatırlatma zamanı gelince bildirimi gösterir; bildirimdeki "İlaçladım" düğmesini de karşılar. */
 class SprayAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
@@ -462,7 +425,6 @@ class SprayAlarmReceiver : BroadcastReceiver() {
                                 runCatching { SprayWeather.fetch(lat, lon)[SprayDates.today()] }.getOrNull()
                             }
                             SprayNotifier.show(app, plan, weather)
-                            // İlaçlama yapılmazsa ertesi sabah yeniden hatırlatılır
                             SprayScheduler.schedule(app, plan)
                         }
                     }
@@ -474,7 +436,6 @@ class SprayAlarmReceiver : BroadcastReceiver() {
     }
 }
 
-/** Telefon yeniden başlayınca ya da uygulama güncellenince alarmlar silinir: yeniden kurulur. */
 class SprayBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {

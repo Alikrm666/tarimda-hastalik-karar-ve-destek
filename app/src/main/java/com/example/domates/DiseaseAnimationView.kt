@@ -20,18 +20,10 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-/**
- * Analiz sonucunda bulunan hastalığın yaprakta nasıl başlayıp ilerlediğini gösteren kısa animasyon.
- * Tamamen Canvas ile çizilir; ek kütüphane ve internet gerektirmez.
- *
- * Kullanım: [play] ile hastalık sınıf adı verilir (ör. "Erken_Yaniklik").
- * Her aşamada [onPhaseChanged] ile o aşamanın açıklama metni bildirilir.
- */
 class DiseaseAnimationView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
-
     private class Phase(val start: Float, val caption: String)
 
     private class Spot(
@@ -39,8 +31,8 @@ class DiseaseAnimationView @JvmOverloads constructor(
         val y: Float,
         val r: Float,
         val delay: Float,
-        val shape: FloatArray,       // düzensiz leke kenarı için yarıçap çarpanları
-        val fuzz: List<FloatArray>   // küf/nokta konumları (birim daire içinde dx, dy)
+        val shape: FloatArray,
+        val fuzz: List<FloatArray>
     )
 
     var onPhaseChanged: ((String) -> Unit)? = null
@@ -61,7 +53,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
         }
     }
 
-    // ---------- Geometri ----------
     private val d = resources.displayMetrics.density
     private val leafPath = Path()
     private val stemPath = Path()
@@ -74,7 +65,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
     private var halfH = 0f
     private val spotCache = HashMap<String, List<Spot>>()
 
-    // ---------- Boyalar ----------
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -82,7 +72,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
         strokeJoin = Paint.Join.ROUND
     }
 
-    // ---------- Açıklamalar ----------
     private val phases: Map<String, List<Phase>> = mapOf(
         "Saglikli" to listOf(
             Phase(0f, "Yaprak canlı yeşil ve düzgün renkte."),
@@ -124,7 +113,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
 
     fun hasAnimation(rawDisease: String): Boolean = phases.containsKey(rawDisease)
 
-    /** Hastalığın animasyonunu baştan oynatır. */
     fun play(rawDisease: String) {
         disease = rawDisease
         contentDescription = phases[rawDisease]?.joinToString(" ") { it.caption }
@@ -198,9 +186,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
         spotCache.clear()
     }
 
-    // ---------- Yardımcılar ----------
-
-    /** t, [a, b] aralığında 0'dan 1'e ilerler. */
     private fun p(a: Float, b: Float): Float = ((t - a) / (b - a)).coerceIn(0f, 1f)
 
     private fun ease(x: Float): Float = 1f - (1f - x) * (1f - x)
@@ -256,7 +241,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
         canvas.drawCircle(x, y, r, fill)
     }
 
-    /** Düzensiz kenarlı leke yolu (Geç Yanıklık için). */
     private fun blobPath(s: Spot, scale: Float): Path {
         val path = Path()
         val n = s.shape.size
@@ -277,14 +261,11 @@ class DiseaseAnimationView @JvmOverloads constructor(
         return path
     }
 
-    // ---------- Çizim ----------
-
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val key = disease ?: return
         if (width == 0 || height == 0) return
 
-        // Yaprak Küfü: yaprak ters çevrilip alt yüzü gösterilir, sonunda kıvrılır
         var underside = false
         var scaleY = 1f
         if (key == "Yaprak_Kufu") {
@@ -293,7 +274,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
             underside = f > 0.5f
             scaleY *= 1f - 0.3f * ease(p(0.84f, 1f))
         }
-        // Erken Yanıklık: sonunda yaprak hafifçe düşer
         var dropY = 0f
         var dropRot = 0f
         if (key == "Erken_Yaniklik") {
@@ -307,12 +287,10 @@ class DiseaseAnimationView @JvmOverloads constructor(
         canvas.rotate(dropRot, leafLeft, cy)
         canvas.scale(1f, scaleY, cx, cy)
 
-        // Sap
         stroke.color = color("#558B2F")
         stroke.strokeWidth = 4 * d
         canvas.drawPath(stemPath, stroke)
 
-        // Yaprak
         fill.color = if (underside) color("#9CCC65") else color("#43A047")
         canvas.drawPath(leafPath, fill)
 
@@ -337,7 +315,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
         canvas.drawPath(leafPath, stroke)
         canvas.restore()
 
-        // Yaprağın dışında kalan hareketler (yağmur, spor, nem, onay işareti)
         when (key) {
             "Saglikli" -> drawCheck(canvas)
             "Bakteriyel_Leke" -> drawRain(canvas, spots(key), 0f, 0.32f)
@@ -364,7 +341,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
     }
 
     private fun drawHealthyLeaf(canvas: Canvas) {
-        // Yaprağın üzerinden geçen parlaklık
         val f = p(0f, 0.45f)
         if (f in 0.001f..0.999f) {
             canvas.save()
@@ -397,7 +373,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
         canvas.drawPath(part, stroke)
     }
 
-    /** Gökyüzünden lekelerin yerine düşen su damlaları ve sıçrama halkası. */
     private fun drawRain(canvas: Canvas, targets: List<Spot>, a: Float, b: Float) {
         if (t > b + 0.08f) return
         val span = b - a
@@ -420,7 +395,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
         }
     }
 
-    /** Rüzgârla soldan sürüklenip lekelerin yerine konan sporlar. */
     private fun drawSpores(canvas: Canvas, targets: List<Spot>, a: Float, b: Float, hex: String) {
         if (t > b) return
         val span = b - a
@@ -438,7 +412,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
         }
     }
 
-    /** Havadaki nemi gösteren sis ve yaprak üzerindeki çiy damlaları. */
     private fun drawMist(canvas: Canvas, amount: Float) {
         if (amount <= 0f) return
         val shift = t * width * 0.4f
@@ -468,7 +441,7 @@ class DiseaseAnimationView @JvmOverloads constructor(
             val r = s.r * ease(g) * (1f + merge * 0.6f)
             circle(canvas, s.x, s.y, r * (1f + 1.1f * halo), color("#FFEB3B", (halo * 170).toInt()))
             circle(canvas, s.x, s.y, r, color("#2B1B17", 235))
-            circle(canvas, s.x - r * 0.3f, s.y - r * 0.3f, r * 0.3f, color("#FFFFFF", 50)) // yağlı parlaklık
+            circle(canvas, s.x - r * 0.3f, s.y - r * 0.3f, r * 0.3f, color("#FFFFFF", 50))
         }
         browningEdge(canvas, merge)
     }
@@ -484,7 +457,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
             val r = s.r * ease(g)
             circle(canvas, s.x, s.y, r + s.r * 0.6f * halo, color("#FDD835", (halo * 180).toInt()))
             circle(canvas, s.x, s.y, r, color("#795548"))
-            // İç içe halkalar (hedef tahtası)
             stroke.color = color("#3E2723", 220)
             stroke.strokeWidth = 1.3f * d
             val ringStep = s.r / 4f
@@ -507,12 +479,10 @@ class DiseaseAnimationView @JvmOverloads constructor(
             val g = ((grow * 1.3f) - s.delay * 0.3f).coerceIn(0f, 1f)
             if (g <= 0f) continue
             val scale = ease(g) * (1f + wilt * 0.9f)
-            // Su emmiş gibi açık kenar + koyu merkez
             fill.color = color("#6B7F4F", 210)
             canvas.drawPath(blobPath(s, scale * 1.18f), fill)
             fill.color = color("#3B2A22", 235)
             canvas.drawPath(blobPath(s, scale), fill)
-            // Kenarda beyaz küf
             if (mold > 0f) {
                 val n = 28
                 for (i in 0 until n) {
@@ -537,7 +507,6 @@ class DiseaseAnimationView @JvmOverloads constructor(
                 circle(canvas, s.x, s.y, s.r * 0.7f * ease(gg), color("#F0F4C3", (gg * 160).toInt()))
             }
         } else {
-            // Alt yüz: üst yüzle ayna görüntüsü olduğu için lekeler yukarı-aşağı yansıtılır
             val g = p(0.58f, 0.8f)
             for (s in list) {
                 val y = 2 * cy - s.y

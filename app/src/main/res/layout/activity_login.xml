@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Giriş / kayıt ekranı. Klavye açılınca alanlar görünür kalsın diye ScrollView içinde. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/loginRoot"
@@ -115,7 +114,6 @@
                 android:singleLine="true" />
         </com.google.android.material.textfield.TextInputLayout>
 
-        <!-- Hata mesajı: ne olduğunu ve ne yapılacağını söyler -->
         <TextView
             android:id="@+id/txtLoginError"
             android:layout_width="match_parent"

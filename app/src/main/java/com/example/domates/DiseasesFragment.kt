@@ -6,7 +6,6 @@ import android.widget.LinearLayout
 import androidx.fragment.app.Fragment
 
 class DiseasesFragment : Fragment(R.layout.fragment_list) {
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val ctx = requireContext()
         val container = view.findViewById<LinearLayout>(R.id.listContainer)

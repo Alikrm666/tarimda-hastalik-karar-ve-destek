@@ -16,33 +16,18 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToLong
 
-/**
- * Yaprak teşhisini telefonda, internetsiz yapar (TFLite / LiteRT).
- *
- * Sunucudaki main.py `predict_image` + `analyze_leaf` ile aynı adımlar:
- *  1) Uygulamanın sunucuya göndereceği JPEG baytları çözülür (sunucu da bunu alıyordu).
- *  2) Pillow BICUBIC ile 224x224'e küçültülür ([PillowResize], piksel piksel aynı).
- *  3) Pikseller /255 ile 0-1 aralığına çevrilir (modelin içindeki katman -1..1'e taşır).
- *  4) Model olasılıkları sıcaklık ölçekleme (T, kalibrasyon dosyasından) ile kalibre edilir.
- *  5) En yüksek sınıf + güven; güven < 0,60 ise uyarı, hava verisi yoksa not eklenir.
- * Hava durumu (Open-Meteo) yalnızca internet varsa alınır; yoksa öneri yalnızca görüntüye dayanır.
- */
 object LocalAnalyzer {
-
     private const val TAG = "CihazdaAnaliz"
     private const val MODEL_ASSET = "domates_v5.tflite"
     private const val CALIBRATION_ASSET = "domates_v5_kalibrasyon.json"
 
-    /** Kullanılan model dosyasının adı (yüklendikten sonra), ör. "domates_v5.tflite". */
     var modelName: String? = null
         private set
     private const val SIZE = 224
 
-    // Konum yoksa kullanılan varsayılan (Antalya)
     private const val DEFAULT_LAT = 36.89
     private const val DEFAULT_LON = 30.71
 
-    /** Kalibrasyon dosyası okunamazsa kullanılan sınıf sırası (eğitimdeki sıra). */
     private val DEFAULT_CLASSES = listOf(
         "Saglikli", "Bakteriyel_Leke", "Erken_Yaniklik",
         "Gec_Yaniklik", "Yaprak_Kufu", "Septorya_Yaprak_Lekesi"
@@ -52,7 +37,6 @@ object LocalAnalyzer {
     private var classes: List<String> = DEFAULT_CLASSES
     private var temperature = 1.0f
 
-    /** Modeli bir kez yükler (~10 MB). Arka plan iş parçacığında çağrılır. */
     @Synchronized
     private fun ensureLoaded(context: Context): Interpreter {
         interpreter?.let { return it }
@@ -80,12 +64,10 @@ object LocalAnalyzer {
         return created
     }
 
-    /** Uygulama açılışında modeli arka planda hazırlamak için (ilk analiz beklemesin). */
     fun warmUp(context: Context) {
         runCatching { ensureLoaded(context) }.onFailure { Log.w(TAG, "Model önceden yüklenemedi", it) }
     }
 
-    /** Görüntü -> modele giren [1,224,224,3] float dizisi (main.py predict_image ile aynı). */
     private fun preprocess(imageBytes: ByteArray): ByteBuffer {
         val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
         val bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, opts)
@@ -98,7 +80,6 @@ object LocalAnalyzer {
         val small = PillowResize.resize(pixels, w, h, SIZE, SIZE)
         val input = ByteBuffer.allocateDirect(SIZE * SIZE * 3 * 4).order(ByteOrder.nativeOrder())
         for (p in small) {
-            // Python: np.array(image) / 255.0 (float64) sonra float32
             input.putFloat((((p shr 16) and 0xFF) / 255.0).toFloat())
             input.putFloat((((p shr 8) and 0xFF) / 255.0).toFloat())
             input.putFloat(((p and 0xFF) / 255.0).toFloat())
@@ -107,7 +88,6 @@ object LocalAnalyzer {
         return input
     }
 
-    /** Sıcaklık ölçekleme: softmax(log(p) / T). main.py ile aynı (float32). */
     internal fun calibrate(probs: FloatArray, t: Float): FloatArray {
         if (t == 1.0f) return probs
         val z = FloatArray(probs.size) { ln(probs[it].coerceIn(1e-7f, 1.0f)) / t }
@@ -118,7 +98,6 @@ object LocalAnalyzer {
         return z
     }
 
-    /** Open-Meteo'dan anlık sıcaklık (°C) ve nem (%). İnternet yoksa (null, null). */
     private fun weather(lat: Double, lon: Double): Pair<Double?, Double?> = try {
         val url = "https://api.open-meteo.com/v1/forecast".toHttpUrl().newBuilder()
             .addQueryParameter("latitude", lat.toString())
@@ -137,14 +116,9 @@ object LocalAnalyzer {
         null to null
     }
 
-    /** Python'daki f"%{humidity:g}" gibi: 85.0 -> "85", 85.5 -> "85.5". */
     private fun formatG(v: Double): String =
         if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
 
-    /**
-     * Engelleyici çağrı: arka plan iş parçacığında çalıştırın.
-     * Sonuç, sunucunun döndürdüğü JSON ile aynı biçimde kurulur ve ilk 3 tahmin eklenir.
-     */
     fun analyze(context: Context, imageBytes: ByteArray, lat: Double?, lon: Double?): AnalysisResult {
         val model = try {
             ensureLoaded(context)
@@ -162,7 +136,6 @@ object LocalAnalyzer {
         val disease = classes[index]
         val confidence = probs[index].toDouble()
 
-        // Sunucu konumu "%.5f" metni olarak alıyordu; aynı yuvarlama
         val hasLocation = lat != null && lon != null
         val enlem = if (hasLocation) String.format(Locale.US, "%.5f", lat).toDouble() else DEFAULT_LAT
         val boylam = if (hasLocation) String.format(Locale.US, "%.5f", lon).toDouble() else DEFAULT_LON

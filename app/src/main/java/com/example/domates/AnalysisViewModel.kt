@@ -10,15 +10,12 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import java.util.concurrent.Executors
 
-/** Durum mesajının türü: ekranda renk ve simge buna göre seçilir. */
 enum class StatusKind { INFO, BUSY, SUCCESS, ERROR }
 
-/** Analiz ekranının durumu. Ekran döndüğünde de korunur. */
 data class AnalysisState(
     val bitmap: Bitmap? = null,
     val imageBytes: ByteArray? = null,
     val busy: Boolean = false,
-    // Açılışta durum kartı gizli: boş fotoğraf alanı ve ipuçları kartı ne yapılacağını zaten anlatıyor
     val status: String? = null,
     val result: AnalysisResult? = null,
     val statusKind: StatusKind = StatusKind.INFO
@@ -30,27 +27,22 @@ data class AnalysisState(
 }
 
 class AnalysisViewModel(app: Application) : AndroidViewModel(app) {
-
     private val _state = MutableLiveData(AnalysisState())
     val state: LiveData<AnalysisState> = _state
 
-    /** Kamera uygulaması açıkken ekran dönerse fotoğrafın yazılacağı adres kaybolmasın. */
     var pendingCameraUri: Uri? = null
 
     private val executor = Executors.newSingleThreadExecutor()
     private val history = HistoryStore(app)
 
-    /** Sonuç ekranında seçili sekme (ekran dönünce korunur). */
     var resultTab = 0
 
     init {
-        // Teşhis modeli (~10 MB) arka planda önceden yüklenir; ilk analiz beklemesin
         executor.execute { LocalAnalyzer.warmUp(app) }
     }
 
     private fun current() = _state.value ?: AnalysisState()
 
-    /** "Yeni Analiz Yap": fotoğraf ve sonuç temizlenir, ilk ekrana dönülür. */
     fun reset() {
         resultTab = 0
         _state.value = AnalysisState()
@@ -107,9 +99,7 @@ class AnalysisViewModel(app: Application) : AndroidViewModel(app) {
         val lon = location?.longitude
         executor.execute {
             try {
-                // Teşhis telefonda yapılır (internet gerekmez); sunucu yalnızca hesap ve geçmiş için
                 val result = LocalAnalyzer.analyze(getApplication(), bytes, lat, lon)
-                // Uygulamanın tanımadığı (kaldırılmış) sınıflar geçmişe kaydedilmez
                 if (DiseaseNames.isSupported(result.rawDisease)) {
                     runCatching { history.add(result, bytes, lat, lon) }
                 }
@@ -117,7 +107,6 @@ class AnalysisViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: AnalysisException) {
                 _state.postValue(base.copy(busy = false, status = e.message, statusKind = StatusKind.ERROR))
             } catch (e: Exception) {
-                // Teknik ayrıntı kullanıcıya değil, geliştirici günlüğüne (Logcat) yazılır
                 Log.e(TAG, "Analiz sırasında beklenmeyen hata", e)
                 _state.postValue(
                     base.copy(

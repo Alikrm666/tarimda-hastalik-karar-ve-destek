@@ -24,13 +24,7 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import java.util.concurrent.Executors
 
-/**
- * Giriş ve kayıt ekranı (tek ekran, iki kip). Başarılı girişten sonra oturum
- * anahtarı telefona kaydedilir ve ana ekran açılır; kullanıcı çıkış yapana kadar
- * bir daha şifre sorulmaz.
- */
 class LoginActivity : AppCompatActivity() {
-
     private lateinit var txtTitle: TextView
     private lateinit var layoutName: TextInputLayout
     private lateinit var layoutEmail: TextInputLayout
@@ -56,7 +50,6 @@ class LoginActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_login)
 
-        // Sistem çubukları ve klavye içeriğin üstüne binmesin
         val root = findViewById<View>(R.id.loginRoot)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(
@@ -82,7 +75,6 @@ class LoginActivity : AppCompatActivity() {
 
         registerMode = savedInstanceState?.getBoolean(KEY_MODE) ?: false
         if (savedInstanceState == null) {
-            // Daha önce bu telefonda giriş yapıldıysa e-posta hazır gelsin
             Account.localOwner(this)?.let { inputEmail.setText(it) }
         }
         renderMode()
@@ -100,7 +92,6 @@ class LoginActivity : AppCompatActivity() {
             } else false
         }
         btnForgot.setOnClickListener {
-            // Yazılmış e-posta sıfırlama ekranına taşınır, tekrar yazmak gerekmesin
             startActivity(
                 Intent(this, ForgotPasswordActivity::class.java)
                     .putExtra(ForgotPasswordActivity.EXTRA_EMAIL, inputEmail.text?.toString()?.trim().orEmpty())
@@ -147,7 +138,6 @@ class LoginActivity : AppCompatActivity() {
         txtError.visibility = if (message == null) View.GONE else View.VISIBLE
     }
 
-    /** Alanları telefonda denetler (hata alanın altında gösterilir), sonra sunucuya gönderir. */
     private fun submit() {
         if (busy) return
         val name = inputName.text?.toString()?.trim().orEmpty()
@@ -190,7 +180,6 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    /** Giriş yapmadan ayarlara ulaşılamadığı için sunucu adresi buradan da değiştirilebilir. */
     private fun showServerDialog() {
         val input = EditText(this).apply {
             setText(AppSettings.serverBaseUrl(this@LoginActivity))
@@ -222,12 +211,6 @@ class LoginActivity : AppCompatActivity() {
     companion object {
         private const val KEY_MODE = "kayit_kipi"
 
-        /**
-         * Girişten sonra oturumu telefona kaydeder (giriş, kayıt ve şifre sıfırlama ortak).
-         * Telefonda başka bir hesabın kayıtları kaldıysa yeni kullanıcıya karışmasın.
-         * Hiç hesap yokken yapılmış analizler ise ilk giriş yapan hesaba aktarılır.
-         * Arka plan iş parçacığında çağırın.
-         */
         fun completeLogin(app: Context, login: LoginResult) {
             val owner = Account.localOwner(app)
             if (owner != null && owner != login.email) {

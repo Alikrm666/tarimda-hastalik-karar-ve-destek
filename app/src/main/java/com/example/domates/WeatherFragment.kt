@@ -21,7 +21,6 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class WeatherFragment : Fragment(R.layout.fragment_list) {
-
     private lateinit var container: LinearLayout
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -39,7 +38,6 @@ class WeatherFragment : Fragment(R.layout.fragment_list) {
 
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
-        // Sekme ilk kez açıldığında yükle
         if (!hidden && view != null && !loadedOnce) load()
     }
 
@@ -67,7 +65,6 @@ class WeatherFragment : Fragment(R.layout.fragment_list) {
                 fetchWeather(location.latitude, location.longitude, "Telefonunuzun konumu")
                 return@fetch
             }
-            // Telefon konumu yoksa son analizdeki konumu kullan
             executor.execute {
                 val last = HistoryStore(ctx).lastLocation()
                 main.post {
@@ -143,7 +140,6 @@ class WeatherFragment : Fragment(R.layout.fragment_list) {
 
     private fun levelText(level: Int) = if (level >= 2) "Yüksek" else "Orta"
 
-    /** Günlük şeritte seçili gün (0 = bugün). */
     private var selectedDay = 0
 
     private fun render(days: List<DayForecast>, source: String, lat: Double, lon: Double) {
@@ -158,7 +154,6 @@ class WeatherFragment : Fragment(R.layout.fragment_list) {
         val numFmt = SimpleDateFormat("d", tr)
         fun fmt(f: SimpleDateFormat, date: String) = runCatching { f.format(parse.parse(date)!!) }.getOrDefault(date)
 
-        // Özet: her hastalık için en yüksek risk ve günleri (kısa gün adlarıyla, tek satır)
         val perDay = days.map { it to WeatherRisk.risksFor(it) }
         val worst = mutableMapOf<String, Pair<Int, MutableList<String>>>()
         perDay.forEach { (d, risks) ->
@@ -195,7 +190,6 @@ class WeatherFragment : Fragment(R.layout.fragment_list) {
         }
         container.addView(sum)
 
-        // Günler yan yana bir şeritte; seçilen günün ayrıntısı altında gösterilir
         container.addView(Ui.text(ctx, "GÜNLÜK TAHMİN (güne dokunun)", 11f, "#78909C", bold = true, topMarginDp = 14))
         val strip = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         val detail = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -260,7 +254,6 @@ class WeatherFragment : Fragment(R.layout.fragment_list) {
                 if (d.tMax != null) {
                     inner.addView(Ui.text(ctx, "${d.tMax.toInt()}°", 12f, "#455A64").apply { gravity = Gravity.CENTER })
                 }
-                // Renk tek başına bilgi taşımasın: risk seviyesi yazıyla da belirtilir
                 val (label, color) = when {
                     level >= 2 -> "Yüksek" to "#C62828"
                     level == 1 -> "Orta" to "#EF6C00"

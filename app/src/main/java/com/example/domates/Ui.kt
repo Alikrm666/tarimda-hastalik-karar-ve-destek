@@ -8,7 +8,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.card.MaterialCardView
 
-/** Kodla ekran öğesi oluşturmak için küçük yardımcılar. */
 object Ui {
     fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
@@ -31,7 +30,6 @@ object Ui {
         ).apply { topMargin = dp(context, topMarginDp) }
     }
 
-    /** İçine dikey LinearLayout konmuş beyaz kart döner: (kart, içerik). */
     fun card(context: Context, background: String = "#FFFFFF", topMarginDp: Int = 12): Pair<MaterialCardView, LinearLayout> {
         val card = MaterialCardView(context).apply {
             radius = dp(context, 14).toFloat()

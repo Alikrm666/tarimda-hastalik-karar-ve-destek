@@ -22,15 +22,7 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import java.util.concurrent.Executors
 
-/**
- * Şifremi unuttum ekranı (iki adım):
- *  1. Kullanıcı e-postasını yazar, sunucu bu adrese 6 haneli bir kod gönderir.
- *  2. Kullanıcı kodu ve yeni şifresini yazar. Kod doğruysa şifre değişir,
- *     diğer telefonlardaki oturumlar kapanır ve kullanıcı doğrudan giriş yapmış olur.
- * Sunucu tarafı: sunucu\hesap.py (/hesap/sifre-unuttum, /hesap/sifre-sifirla).
- */
 class ForgotPasswordActivity : AppCompatActivity() {
-
     private lateinit var txtStep: TextView
     private lateinit var txtTitle: TextView
     private lateinit var txtInfo: TextView
@@ -55,7 +47,6 @@ class ForgotPasswordActivity : AppCompatActivity() {
     private var busy = false
     private var email = ""
     private var serverMessage: String? = null
-    /** "Kodu tekrar gönder" bu zamana kadar pasif (SystemClock.elapsedRealtime). */
     private var resendAt = 0L
 
     private val countdown = object : Runnable {
@@ -148,8 +139,6 @@ class ForgotPasswordActivity : AppCompatActivity() {
         executor.shutdown()
     }
 
-    // ---------- Görünüm ----------
-
     private fun render() {
         txtStep.text = if (codeStep) "Adım 2 / 2" else "Adım 1 / 2"
         txtTitle.text = if (codeStep) "Yeni şifre belirleyin" else "Şifrenizi mi unuttunuz?"
@@ -194,8 +183,6 @@ class ForgotPasswordActivity : AppCompatActivity() {
         txtError.visibility = if (message == null) View.GONE else View.VISIBLE
     }
 
-    // ---------- 1. adım: kod iste ----------
-
     private fun requestCode(resend: Boolean) {
         if (busy) return
         val target = if (resend) email else inputEmail.text?.toString()?.trim().orEmpty()
@@ -229,8 +216,6 @@ class ForgotPasswordActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- 2. adım: kod + yeni şifre ----------
-
     private fun resetPassword() {
         if (busy) return
         val code = inputCode.text?.toString()?.trim().orEmpty()
@@ -258,7 +243,6 @@ class ForgotPasswordActivity : AppCompatActivity() {
                 result.onSuccess {
                     HistorySync.request(app)
                     Toast.makeText(this, "Şifreniz değiştirildi", Toast.LENGTH_LONG).show()
-                    // Giriş ekranı da kapansın; geri tuşu tekrar şifre ekranına götürmesin
                     startActivity(
                         Intent(this, MainActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

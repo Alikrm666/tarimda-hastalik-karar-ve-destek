@@ -14,10 +14,6 @@ import java.io.File
 import java.io.IOException
 import java.util.Locale
 
-/**
- * Hesap ve geçmiş isteklerindeki hata. [code] sunucunun HTTP kodudur;
- * sunucuya hiç ulaşılamadıysa [NO_CONNECTION].
- */
 class ApiException(message: String, val code: Int) : Exception(message) {
     val isAuthError: Boolean get() = code == 401
 
@@ -26,7 +22,6 @@ class ApiException(message: String, val code: Int) : Exception(message) {
     }
 }
 
-/** Sunucudaki bir geçmiş kaydı. */
 class CloudRecord(
     val cloudId: String,
     val time: Long,
@@ -44,17 +39,10 @@ class CloudRecord(
 
 class LoginResult(val token: String, val name: String, val email: String)
 
-/**
- * Sunucudaki hesap ve geçmiş uçlarıyla konuşur (sunucu\hesap.py).
- * Bütün metotlar engelleyicidir: arka plan iş parçacığında çağırın.
- */
 object AccountApi {
-
     private const val TAG = "HesapApi"
     private val JSON = "application/json; charset=utf-8".toMediaType()
     private val JPEG = "image/jpeg".toMediaType()
-
-    // ---------- Hesap ----------
 
     fun register(context: Context, name: String, email: String, password: String): LoginResult {
         val body = JSONObject().put("ad", name).put("eposta", email).put("sifre", password)
@@ -66,14 +54,12 @@ object AccountApi {
         return parseLogin(send(context, "hesap/giris", null) { post(body.toString().toRequestBody(JSON)) })
     }
 
-    /** E-postaya 6 haneli sıfırlama kodu ister. Sunucunun bilgi mesajını döndürür. */
     fun requestResetCode(context: Context, email: String): String {
         val body = JSONObject().put("eposta", email)
         val raw = send(context, "hesap/sifre-unuttum", null) { post(body.toString().toRequestBody(JSON)) }
         return JSONObject(String(raw, Charsets.UTF_8)).optString("mesaj", "Sıfırlama kodu gönderildi.")
     }
 
-    /** Kod doğruysa şifre değişir ve sunucu yeni bir oturum açar (girişle aynı yanıt). */
     fun resetPassword(context: Context, email: String, code: String, newPassword: String): LoginResult {
         val body = JSONObject().put("eposta", email).put("kod", code).put("yeni_sifre", newPassword)
         return parseLogin(send(context, "hesap/sifre-sifirla", null) { post(body.toString().toRequestBody(JSON)) })
@@ -88,8 +74,6 @@ object AccountApi {
         val user = o.getJSONObject("kullanici")
         return LoginResult(o.getString("anahtar"), user.getString("ad"), user.getString("eposta"))
     }
-
-    // ---------- Geçmiş ----------
 
     fun list(context: Context, token: String): List<CloudRecord> {
         val arr = JSONObject(String(send(context, "gecmis/", token) { get() }, Charsets.UTF_8))
@@ -115,9 +99,7 @@ object AccountApi {
         }
     }
 
-    /** Kaydı hesaba yükler; aynı kimlikle daha önce yüklendiyse sunucu günceller. */
     fun upload(context: Context, token: String, r: AnalysisRecord, cloudId: String, photo: File?) {
-        // Locale.US: Türkçe ayarda ondalık ayırıcı virgül olmasın
         fun num(v: Double) = String.format(Locale.US, "%.6f", v)
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("kimlik", cloudId)
@@ -147,8 +129,6 @@ object AccountApi {
     fun photo(context: Context, token: String, cloudId: String): ByteArray =
         send(context, "gecmis/$cloudId/foto", token) { get() }
 
-    // ---------- Ortak ----------
-
     private fun send(
         context: Context,
         path: String,
@@ -172,7 +152,6 @@ object AccountApi {
             )
         }
         if (code !in 200..299) {
-            // Sunucu hata nedenini {"detail": "..."} olarak Türkçe gönderir
             val detail = runCatching {
                 JSONObject(String(bytes, Charsets.UTF_8)).opt("detail") as? String
             }.getOrNull()

@@ -1,10 +1,5 @@
 package com.example.domates
 
-/**
- * Her sınıf için çiftçinin anlayacağı dilde kısa açıklama ve öneriler.
- * Kimyasal mücadelede yalnızca etken madde adı verilir; ürün seçimi için
- * Bakanlığın ruhsatlı ürün listesine yönlendirilir.
- */
 data class DiseaseAdvice(
     val about: String,
     val steps: List<String>,
@@ -12,7 +7,6 @@ data class DiseaseAdvice(
 )
 
 object DiseaseAdviceRepository {
-
     private val advice = mapOf(
         "Saglikli" to DiseaseAdvice(
             about = "Yaprakta hastalık belirtisi görülmedi.",

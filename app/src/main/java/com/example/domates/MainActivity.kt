@@ -23,10 +23,8 @@ import androidx.fragment.app.Fragment
 import com.google.android.material.bottomnavigation.BottomNavigationView
 
 class MainActivity : AppCompatActivity() {
-
     companion object {
         private const val KEY_TAB = "secili_sekme"
-        /** Bildirimden açılınca gidilecek sekme, ör. TAB_SPRAY. */
         const val EXTRA_TAB = "acilacak_sekme"
         const val TAB_SPRAY = "ilaclama"
         private val TABS = listOf(
@@ -42,13 +40,11 @@ class MainActivity : AppCompatActivity() {
     private var currentTab = R.id.nav_analysis
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Arka plan açık renk olduğu için sistem çubuğu simgeleri koyu kalsın
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
-        // Oturum yoksa önce giriş ekranı: her kullanıcı yalnızca kendi kayıtlarını görür
         if (!Account.isLoggedIn(this)) {
             openLogin()
             return
@@ -58,14 +54,12 @@ class MainActivity : AppCompatActivity() {
 
         bottomNav = findViewById(R.id.bottomNav)
         findViewById<ImageButton>(R.id.btnSettings).setOnClickListener { showSettings() }
-        // Uygulama zorla durdurulursa alarmlar silinir: her açılışta yeniden kurulur
         SprayScheduler.rescheduleAll(this)
 
         if (savedInstanceState == null && intent?.getStringExtra(EXTRA_TAB) == TAB_SPRAY) {
             currentTab = R.id.nav_spray
         }
         if (savedInstanceState == null) {
-            // Dört sekmeyi bir kez ekle, sonra sadece göster/gizle: durumları korunur
             val tx = supportFragmentManager.beginTransaction()
             TABS.forEach { (id, tag) ->
                 val f = createFragment(tag)
@@ -84,7 +78,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Uygulama açıkken bildirime dokunulursa İlaçlama sekmesine geçilir. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -96,13 +89,11 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         if (!Account.isLoggedIn(this)) return
-        // Eşitleme başka cihazdan kayıt getirirse Geçmiş sekmesi yenilensin
         HistorySync.onChanged = { historyFragment()?.refresh() }
         HistorySync.onAuthLost = {
             Toast.makeText(this, "Oturumunuz sona erdi. Lütfen yeniden giriş yapın.", Toast.LENGTH_LONG).show()
             openLogin()
         }
-        // Uygulama her öne geldiğinde hesapla eşitle (ör. internet yokken yapılan analizler)
         HistorySync.request(this)
     }
 
@@ -146,8 +137,6 @@ class MainActivity : AppCompatActivity() {
         tx.commit()
     }
 
-    // ---------- Ekran yerleşimi (kenardan kenara) ----------
-
     private fun applySystemBarInsets() {
         val root = findViewById<View>(R.id.root)
         val topBar = findViewById<View>(R.id.topBar)
@@ -165,8 +154,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Ayarlar (sağ üstteki simge) ----------
-
     private fun showSettings() {
         val ctx = this
         val box = LinearLayout(ctx).apply {
@@ -175,7 +162,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(p, Ui.dp(ctx, 8), p, 0)
         }
 
-        // Hesap
         box.addView(Ui.text(ctx, "HESAP", 11f, "#78909C", bold = true))
         box.addView(Ui.text(ctx, Account.name(ctx), 16f, bold = true))
         box.addView(Ui.text(ctx, Account.email(ctx), 14f, "#455A64"))
@@ -199,7 +185,6 @@ class MainActivity : AppCompatActivity() {
         }
         box.addView(logoutButton)
 
-        // Sunucu adresi
         box.addView(Ui.text(ctx, "SUNUCU ADRESİ (HESAP VE GEÇMİŞ EŞİTLEME)", 11f, "#78909C", bold = true, topMarginDp = 16))
         box.addView(
             Ui.text(
@@ -216,7 +201,6 @@ class MainActivity : AppCompatActivity() {
         }
         box.addView(input)
 
-        // Konum izni
         box.addView(Ui.text(ctx, "KONUM İZNİ", 11f, "#78909C", bold = true, topMarginDp = 16))
         val granted = LocationHelper.hasPermission(ctx)
         box.addView(
@@ -237,7 +221,6 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        // Geçmiş
         box.addView(Ui.text(ctx, "ANALİZ GEÇMİŞİ", 11f, "#78909C", bold = true, topMarginDp = 16))
         box.addView(Button(ctx).apply {
             text = "Geçmişi temizle"
@@ -245,7 +228,6 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { confirmClearHistory() }
         })
 
-        // Hakkında
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "-"
         box.addView(Ui.text(ctx, "HAKKINDA", 11f, "#78909C", bold = true, topMarginDp = 16))
         box.addView(
@@ -283,7 +265,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Ayarlardaki eşitleme satırı: kaç kayıt hesaba yüklenmeyi bekliyor? */
     private fun showSyncStatus(target: android.widget.TextView) {
         Thread {
             val waiting = runCatching { HistoryStore(this).unsyncedCount() }.getOrDefault(0)
@@ -298,12 +279,6 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    // ---------- Çıkış ----------
-
-    /**
-     * Çıkıştan önce bekleyen kayıtlar hesaba yüklenir. Yüklenemeyen kayıt varsa
-     * kullanıcı uyarılır, çünkü çıkışta telefondaki kopya silinir.
-     */
     private fun startLogout() {
         Toast.makeText(this, "Çıkış yapılıyor...", Toast.LENGTH_SHORT).show()
         val app = applicationContext
@@ -313,7 +288,6 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 when {
-                    // Oturum zaten düşmüşse onAuthLost giriş ekranını açar
                     outcome == HistorySync.Outcome.AUTH_LOST -> Unit
                     waiting == 0 && outcome == HistorySync.Outcome.OK -> finishLogout()
                     else -> AlertDialog.Builder(this)
@@ -338,13 +312,10 @@ class MainActivity : AppCompatActivity() {
         HistorySync.onChanged = null
         HistorySync.onAuthLost = null
         Account.clearSession(app)
-        // İlaçlama takvimleri de bu telefondaki kullanıcıya ait: çıkışta alarmlarla birlikte silinir
         SprayScheduler.cancelAll(app)
         SprayStore.clear(app)
         Thread {
-            // Sunucudaki oturum da kapatılır; ulaşılamazsa telefondaki çıkış yine geçerlidir
             if (token != null) runCatching { AccountApi.logout(app, token) }
-            // Telefonu başkası kullanabilir: yerel kopya silinir, hesaptaki kayıtlar durur
             runCatching { HistoryStore(app).clearLocal() }
             Account.clearPending(app)
             Account.setLocalOwner(app, null)

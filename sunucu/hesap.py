@@ -1,24 +1,3 @@
-"""Kullanıcı hesapları ve kullanıcıya özel analiz geçmişi.
-
-Bu modül sunucuya üç şey ekler:
-  1. Kayıt / giriş / çıkış (e-posta + şifre). Şifre açık halde saklanmaz;
-     her kullanıcı için rastgele bir "tuz" ile scrypt özeti tutulur.
-  2. Oturum anahtarı (token). Giriş yapan telefona rastgele bir anahtar verilir;
-     telefon sonraki isteklerde bunu "Authorization: Bearer <anahtar>" başlığıyla
-     gönderir. Veritabanında anahtarın kendisi değil SHA-256 özeti durur.
-  3. Analiz geçmişi. Her kayıt bir kullanıcıya aittir; kimse başkasının kaydını
-     göremez. Telefon değiştiren kullanıcı giriş yapınca geçmişi buradan iner.
-
-Veriler sunucu klasöründeki "veri" klasöründe tutulur:
-  veri/hesaplar.db         SQLite veritabanı (kullanicilar, oturumlar, analizler)
-  veri/fotolar/<kullanıcı> Analizlerin küçük fotoğrafları
-
-Şifre sıfırlama: kullanıcı e-postasını yazar, sunucu 6 haneli bir kod üretip
-Brevo HTTP API'siyle e-postaya gönderir (DOMATES_BREVO_ANAHTAR + DOMATES_EPOSTA_GONDEREN,
-veri/eposta_ayar.txt dosyasından ya da ortam değişkenlerinden okunur, koda gömülmez).
-Kod 15 dakika geçerlidir ve en çok 5 kez denenebilir. Ayar yoksa kod yalnızca sunucu
-konsoluna ve günlüğe yazılır (yerel deneme için).
-"""
 import hashlib
 import hmac
 import logging
@@ -41,8 +20,7 @@ DB_YOLU = os.path.join(VERI_KLASORU, "hesaplar.db")
 FOTO_KLASORU = os.path.join(VERI_KLASORU, "fotolar")
 
 EN_KISA_SIFRE = 6
-EN_BUYUK_FOTO = 2 * 1024 * 1024  # 2 MB; telefon zaten küçültülmüş fotoğraf gönderir
-# Aynı e-posta için 5 dakikada en çok 5 hatalı giriş denemesi (şifre tahmin etmeyi zorlaştırır)
+EN_BUYUK_FOTO = 2 * 1024 * 1024
 DENEME_SINIRI = 5
 DENEME_SURESI = 5 * 60
 
@@ -50,23 +28,18 @@ _EPOSTA = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _KIMLIK = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 _hatali_denemeler: dict = {}
 
-# Şifre sıfırlama kodu
-KOD_SURESI = 15 * 60           # kod 15 dakika geçerli
-KOD_DENEME_SINIRI = 5          # bir kod en çok 5 kez yanlış girilebilir
-KOD_BEKLEME = 60               # aynı e-postaya en erken 60 saniyede bir yeni kod
-KOD_SAATLIK_SINIR = 5          # aynı e-postaya saatte en çok 5 kod
+KOD_SURESI = 15 * 60
+KOD_DENEME_SINIRI = 5
+KOD_BEKLEME = 60
+KOD_SAATLIK_SINIR = 5
 _kod_istekleri: dict = {}
 
 log = logging.getLogger("hesap")
 
 router = APIRouter()
 
-
-# ---------- Veritabanı ----------
-
 @contextmanager
 def baglanti():
-    """Her istek kendi bağlantısını açar; hata olursa değişiklikler geri alınır."""
     db = sqlite3.connect(DB_YOLU, timeout=10)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
@@ -78,7 +51,6 @@ def baglanti():
         raise
     finally:
         db.close()
-
 
 def veritabanini_hazirla():
     os.makedirs(FOTO_KLASORU, exist_ok=True)
@@ -125,20 +97,13 @@ def veritabanini_hazirla():
             """
         )
 
-
 veritabanini_hazirla()
 
-
-# ---------- Şifre ve oturum ----------
-
 def sifre_ozeti(sifre: str, tuz: bytes) -> str:
-    """scrypt: kasıtlı olarak yavaş ve bellek isteyen bir özet; çalınan veritabanından şifre bulmayı zorlaştırır."""
     return hashlib.scrypt(sifre.encode("utf-8"), salt=tuz, n=2 ** 14, r=8, p=1, dklen=32).hex()
-
 
 def _anahtar_ozeti(anahtar: str) -> str:
     return hashlib.sha256(anahtar.encode("utf-8")).hexdigest()
-
 
 def _oturum_ac(db, kullanici_id: int) -> str:
     anahtar = secrets.token_urlsafe(32)
@@ -148,15 +113,12 @@ def _oturum_ac(db, kullanici_id: int) -> str:
     )
     return anahtar
 
-
 def _anahtari_al(authorization: Optional[str]) -> str:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Giriş yapmanız gerekiyor.")
     return authorization[7:].strip()
 
-
 def giris_yapan(authorization: Optional[str] = Header(None)) -> sqlite3.Row:
-    """Korumalı uçların bağımlılığı: geçerli oturum yoksa 401 döner."""
     anahtar = _anahtari_al(authorization)
     with baglanti() as db:
         satir = db.execute(
@@ -168,10 +130,8 @@ def giris_yapan(authorization: Optional[str] = Header(None)) -> sqlite3.Row:
         raise HTTPException(status_code=401, detail="Oturum geçersiz. Yeniden giriş yapın.")
     return satir
 
-
 def _kullanici_json(satir) -> dict:
     return {"id": satir["id"], "ad": satir["ad"], "eposta": satir["eposta"]}
-
 
 def _deneme_kontrol(eposta: str):
     simdi = time.time()
@@ -180,19 +140,14 @@ def _deneme_kontrol(eposta: str):
     if len(liste) >= DENEME_SINIRI:
         raise HTTPException(status_code=429, detail="Çok fazla hatalı deneme. Birkaç dakika sonra tekrar deneyin.")
 
-
-# ---------- Hesap uçları ----------
-
 class KayitIstegi(BaseModel):
     ad: str
     eposta: str
     sifre: str
 
-
 class GirisIstegi(BaseModel):
     eposta: str
     sifre: str
-
 
 @router.post("/hesap/kayit", status_code=201)
 def kayit(istek: KayitIstegi):
@@ -217,14 +172,12 @@ def kayit(istek: KayitIstegi):
         anahtar = _oturum_ac(db, kullanici_id)
     return {"anahtar": anahtar, "kullanici": {"id": kullanici_id, "ad": ad, "eposta": eposta}}
 
-
 @router.post("/hesap/giris")
 def giris(istek: GirisIstegi):
     eposta = istek.eposta.strip().lower()
     _deneme_kontrol(eposta)
     with baglanti() as db:
         satir = db.execute("SELECT * FROM kullanicilar WHERE eposta = ?", (eposta,)).fetchone()
-        # Hesap yoksa da özet hesaplanır: yanıt süresinden hesabın var olup olmadığı anlaşılmasın
         tuz = bytes.fromhex(satir["tuz"]) if satir else b"0" * 16
         ozet = sifre_ozeti(istek.sifre[:128], tuz)
         if satir is None or not hmac.compare_digest(ozet, satir["sifre_ozeti"]):
@@ -234,42 +187,30 @@ def giris(istek: GirisIstegi):
         anahtar = _oturum_ac(db, satir["id"])
     return {"anahtar": anahtar, "kullanici": _kullanici_json(satir)}
 
-
 @router.post("/hesap/cikis", status_code=204)
 def cikis(authorization: Optional[str] = Header(None)):
     anahtar = _anahtari_al(authorization)
     with baglanti() as db:
         db.execute("DELETE FROM oturumlar WHERE anahtar_ozeti = ?", (_anahtar_ozeti(anahtar),))
 
-
 @router.get("/hesap/ben")
 def ben(kullanici=Depends(giris_yapan)):
     return _kullanici_json(kullanici)
 
-
-# ---------- Şifre sıfırlama ----------
-
 class KodIstegi(BaseModel):
     eposta: str
-
 
 class SifirlamaIstegi(BaseModel):
     eposta: str
     kod: str
     yeni_sifre: str
 
-
 def _kod_ozeti(kod: str, tuz: bytes) -> str:
     return hashlib.sha256(tuz + kod.encode("utf-8")).hexdigest()
 
-
 AYAR_DOSYASI = os.path.join(VERI_KLASORU, "eposta_ayar.txt")
 
-
 def _ayar(ad: str, varsayilan: str = "") -> str:
-    """E-posta ayarını önce veri/eposta_ayar.txt dosyasından (AD=değer satırları), yoksa ortam
-    değişkeninden okur. Dosya her gönderimde okunur: değiştirince sunucuyu yeniden başlatmak gerekmez.
-    veri/ klasörü depoya konmadığı için anahtar GitHub'a gitmez."""
     try:
         with open(AYAR_DOSYASI, encoding="utf-8-sig") as f:
             for satir in f:
@@ -281,14 +222,11 @@ def _ayar(ad: str, varsayilan: str = "") -> str:
         pass
     return os.environ.get(ad, varsayilan).strip()
 
-
 def _brevo_ayarli() -> bool:
     return bool(_ayar("DOMATES_BREVO_ANAHTAR") and _ayar("DOMATES_EPOSTA_GONDEREN"))
 
-
 def eposta_ayarli() -> bool:
     return _brevo_ayarli()
-
 
 def _kod_metni(ad: str, kod: str) -> str:
     return (
@@ -298,13 +236,8 @@ def _kod_metni(ad: str, kod: str) -> str:
         "Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın; şifreniz değişmez.\n"
     )
 
-
 def _brevo_ile_gonder(eposta: str, ad: str, kod: str):
-    """Brevo (ücretsiz plan, günde 300 e-posta) HTTP API'si ile gönderir.
 
-    Normal web bağlantısı (HTTPS, 443) kullandığı için e-posta portlarını (465/587)
-    engelleyen ağlarda da çalışır. Anahtar ortam değişkeninden okunur, koda gömülmez.
-    """
     gonderen = _ayar("DOMATES_EPOSTA_GONDEREN").strip()
     if _ayar("DOMATES_BREVO_ANAHTAR").startswith("xsmtpsib-"):
         _gunluk("E-posta GÖNDERİLEMEDİ (Brevo): dosyadaki anahtar bir SMTP anahtarı (xsmtpsib-). "
@@ -325,14 +258,11 @@ def _brevo_ile_gonder(eposta: str, ad: str, kod: str):
         if yanit.status_code in (200, 201, 202):
             _gunluk(f"Kod e-postası gönderildi (Brevo): {gonderen} -> {eposta}")
         else:
-            # Brevo hata nedenini JSON olarak verir (ör. gönderen adres doğrulanmamış, anahtar geçersiz)
             _gunluk(f"E-posta GÖNDERİLEMEDİ (Brevo {yanit.status_code}): {gonderen} -> {eposta}: {yanit.text[:300]}")
     except Exception as e:
         _gunluk(f"E-posta GÖNDERİLEMEDİ (Brevo bağlantısı): {gonderen} -> {eposta}: {e!r}")
 
-
 def _gunluk(metin: str):
-    """Şifre sıfırlama olaylarını konsola ve veri/eposta_gunlugu.txt dosyasına yazar."""
     satir = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [ŞİFRE SIFIRLAMA] {metin}"
     print(satir, flush=True)
     try:
@@ -341,14 +271,11 @@ def _gunluk(metin: str):
     except OSError:
         pass
 
-
 def _kod_epostasi_gonder(eposta: str, ad: str, kod: str):
-    """Kodu e-postayla gönderir. Yanıtı geciktirmesin diye arka planda çalışır."""
     if _brevo_ayarli():
         _brevo_ile_gonder(eposta, ad, kod)
     else:
         _gunluk(f"E-posta ayarı yok (veri/eposta_ayar.txt). {eposta} için kod: {kod}")
-
 
 def _kod_istek_kontrol(eposta: str):
     simdi = time.time()
@@ -361,14 +288,9 @@ def _kod_istek_kontrol(eposta: str):
         raise HTTPException(status_code=429, detail="Çok fazla kod istendi. Bir saat sonra tekrar deneyin.")
     liste.append(simdi)
 
-
 @router.post("/hesap/sifre-unuttum")
 def sifre_unuttum(istek: KodIstegi, arka_plan: BackgroundTasks):
-    """E-postaya 6 haneli kod gönderir.
 
-    Hesap olsun olmasın aynı yanıt döner: böylece bu uçla hangi e-postaların
-    kayıtlı olduğu öğrenilemez.
-    """
     eposta = istek.eposta.strip().lower()
     if not _EPOSTA.match(eposta) or len(eposta) > 120:
         raise HTTPException(status_code=400, detail="Geçerli bir e-posta adresi yazın.")
@@ -392,10 +314,8 @@ def sifre_unuttum(istek: KodIstegi, arka_plan: BackgroundTasks):
         "sure_dakika": KOD_SURESI // 60,
     }
 
-
 @router.post("/hesap/sifre-sifirla")
 def sifre_sifirla(istek: SifirlamaIstegi):
-    """Kod doğruysa şifreyi değiştirir, eski oturumları kapatır ve yeni oturum açar."""
     eposta = istek.eposta.strip().lower()
     kod = istek.kod.strip()
     if len(istek.yeni_sifre) < EN_KISA_SIFRE or len(istek.yeni_sifre) > 128:
@@ -423,7 +343,6 @@ def sifre_sifirla(istek: SifirlamaIstegi):
                     (satir["id"],),
                 )
                 detay = f"Kod hatalı. {kalan} deneme hakkınız kaldı."
-            # Hata yükseltilirse değişiklik geri alınır; sayacı kalıcı yapmak için önce kaydet
             db.commit()
             raise HTTPException(status_code=400, detail=detay)
         tuz = secrets.token_bytes(16)
@@ -432,25 +351,18 @@ def sifre_sifirla(istek: SifirlamaIstegi):
             (sifre_ozeti(istek.yeni_sifre, tuz), tuz.hex(), satir["id"]),
         )
         db.execute("DELETE FROM sifre_sifirlama WHERE kullanici_id = ?", (satir["id"],))
-        # Şifre değişti: başka telefonlardaki eski oturumlar kapanır
         db.execute("DELETE FROM oturumlar WHERE kullanici_id = ?", (satir["id"],))
         anahtar = _oturum_ac(db, satir["id"])
     _hatali_denemeler.pop(eposta, None)
     return {"anahtar": anahtar, "kullanici": _kullanici_json(satir)}
 
-
-# ---------- Geçmiş uçları ----------
-
 def _kimlik_kontrol(kimlik: str) -> str:
-    # Kimlik dosya adında da kullanıldığı için yalnızca UUID biçimi kabul edilir
     if not _KIMLIK.match(kimlik):
         raise HTTPException(status_code=400, detail="Geçersiz kayıt kimliği.")
     return kimlik.lower()
 
-
 def _foto_yolu(kullanici_id: int, kimlik: str) -> str:
     return os.path.join(FOTO_KLASORU, str(kullanici_id), f"{kimlik}.jpg")
-
 
 def _kayit_json(s) -> dict:
     return {
@@ -468,7 +380,6 @@ def _kayit_json(s) -> dict:
         "foto_var": bool(s["foto_var"]),
     }
 
-
 @router.get("/gecmis/")
 def gecmis_listele(kullanici=Depends(giris_yapan)):
     with baglanti() as db:
@@ -476,7 +387,6 @@ def gecmis_listele(kullanici=Depends(giris_yapan)):
             "SELECT * FROM analizler WHERE kullanici_id = ? ORDER BY tarih DESC", (kullanici["id"],)
         ).fetchall()
     return {"kayitlar": [_kayit_json(s) for s in satirlar]}
-
 
 @router.post("/gecmis/")
 def gecmis_kaydet(
@@ -494,11 +404,7 @@ def gecmis_kaydet(
     foto: Optional[UploadFile] = File(None),
     kullanici=Depends(giris_yapan),
 ):
-    """Kaydı ekler; aynı kimlikle daha önce yüklendiyse günceller (ör. not değişti).
 
-    Aynı kayıt iki kez gönderilse bile tek satır oluşur; bağlantı koptuğunda
-    telefonun yeniden denemesi bu sayede güvenlidir.
-    """
     kimlik = _kimlik_kontrol(kimlik)
     foto_baytlari = None
     if foto is not None:
@@ -533,14 +439,12 @@ def gecmis_kaydet(
                 f.write(foto_baytlari)
     return {"kimlik": kimlik}
 
-
 @router.get("/gecmis/{kimlik}/foto")
 def gecmis_foto(kimlik: str, kullanici=Depends(giris_yapan)):
     yol = _foto_yolu(kullanici["id"], _kimlik_kontrol(kimlik))
     if not os.path.exists(yol):
         raise HTTPException(status_code=404, detail="Fotoğraf yok.")
     return FileResponse(yol, media_type="image/jpeg")
-
 
 @router.delete("/gecmis/{kimlik}", status_code=204)
 def gecmis_sil(kimlik: str, kullanici=Depends(giris_yapan)):
@@ -550,7 +454,6 @@ def gecmis_sil(kimlik: str, kullanici=Depends(giris_yapan)):
     yol = _foto_yolu(kullanici["id"], kimlik)
     if os.path.exists(yol):
         os.remove(yol)
-
 
 @router.delete("/gecmis/", status_code=204)
 def gecmis_temizle(kullanici=Depends(giris_yapan)):
