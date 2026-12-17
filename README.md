@@ -33,8 +33,10 @@ Grafikler, karmaşıklık matrisi ve sınıf raporları: `egitim/ciktilar_v5/`.
 ```powershell
 cd sunucu
 py -m pip install fastapi uvicorn python-multipart requests
-py -m uvicorn main:app --host 127.0.0.1 --port 8000
+py -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
+
+Telefondan bağlanmak için `--host 0.0.0.0` gerekir; telefonda sunucu adresi olarak bilgisayarın Wi-Fi/Ethernet IP'si yazılır (örn. `http://192.168.1.4:8000`).
 
 (`requirements.txt` eğitim defterlerinin kütüphanelerini de içerir.)
 
