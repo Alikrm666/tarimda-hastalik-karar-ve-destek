@@ -119,27 +119,76 @@ object LocalAnalyzer {
     private fun formatG(v: Double): String =
         if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
 
-    fun analyze(context: Context, imageBytes: ByteArray, lat: Double?, lon: Double?): AnalysisResult {
+    private const val MIN_PHOTO_CERTAINTY = 0.15
+    private const val MIN_CONFIDENCE = 0.45
+    const val UNCERTAIN = "Belirsiz"
+
+    private fun predict(model: Interpreter, imageBytes: ByteArray): FloatArray {
+        val input = preprocess(imageBytes)
+        val output = Array(1) { FloatArray(classes.size) }
+        synchronized(this) { model.run(input, output) }
+        return calibrate(output[0], temperature)
+    }
+
+    private fun certainty(probs: FloatArray): Double {
+        var h = 0.0
+        for (p in probs) if (p > 0f) h -= p * ln(p.toDouble())
+        return 1.0 - h / ln(probs.size.toDouble())
+    }
+
+    fun analyze(context: Context, imageBytes: ByteArray, lat: Double?, lon: Double?): AnalysisResult =
+        analyzeMany(context, listOf(imageBytes), lat, lon)
+
+    fun analyzeMany(context: Context, images: List<ByteArray>, lat: Double?, lon: Double?): AnalysisResult {
+        if (images.isEmpty()) throw AnalysisException("Önce en az bir fotoğraf çekin veya seçin.")
         val model = try {
             ensureLoaded(context)
         } catch (e: Exception) {
             Log.e(TAG, "Model yüklenemedi", e)
             throw AnalysisException("Teşhis modeli açılamadı. Uygulamayı kapatıp yeniden açın.")
         }
-        val input = preprocess(imageBytes)
-        val output = Array(1) { FloatArray(classes.size) }
-        synchronized(this) { model.run(input, output) }
-        val probs = calibrate(output[0], temperature)
+        val perPhoto = images.map { predict(model, it) }
+        val weights = perPhoto.map { certainty(it) }
+        val usable = perPhoto.indices.filter { weights[it] >= MIN_PHOTO_CERTAINTY }
+
+        val probs = FloatArray(classes.size)
+        if (usable.isNotEmpty()) {
+            val total = usable.sumOf { weights[it] }
+            for (i in usable) for (c in probs.indices) probs[c] += (perPhoto[i][c] * weights[i] / total).toFloat()
+        } else {
+            for (p in perPhoto) for (c in probs.indices) probs[c] += p[c] / perPhoto.size
+        }
 
         val order = probs.indices.sortedByDescending { probs[it] }
         val index = order.first()
-        val disease = classes[index]
         val confidence = probs[index].toDouble()
+        val votes = perPhoto.map { p -> p.indices.maxByOrNull { p[it] } ?: 0 }
+        val agree = votes.count { it == index }
+        val bestPhoto = perPhoto.indices.maxByOrNull { perPhoto[it][index] * weights[it] } ?: 0
+
+        val uncertain = usable.isEmpty() || confidence < MIN_CONFIDENCE
+        val disease = if (uncertain) UNCERTAIN else classes[index]
+
+        val notes = mutableListOf<String>()
+        if (images.size > 1) {
+            notes += "${images.size} fotoğraf birlikte değerlendirildi; $agree tanesi aynı sonucu gösteriyor."
+            val skipped = images.size - usable.size
+            if (usable.isNotEmpty() && skipped > 0) {
+                notes += "$skipped fotoğrafta model kararsız kaldığı için sonuca etkisi olmadı."
+            }
+        }
+        if (uncertain) {
+            notes += if (images.size > 1 && agree < images.size) {
+                "Fotoğraflar birbirinden farklı sonuçlar verdi."
+            } else {
+                "Fotoğrafta bilinen bir domates yaprağı belirtisi bulunamadı. Fotoğraf yaprak içermiyor, bulanık ya da başka bir bitkiye ait olabilir."
+            }
+        }
 
         val hasLocation = lat != null && lon != null
         val enlem = if (hasLocation) String.format(Locale.US, "%.5f", lat).toDouble() else DEFAULT_LAT
         val boylam = if (hasLocation) String.format(Locale.US, "%.5f", lon).toDouble() else DEFAULT_LON
-        val (temp, humidity) = weather(enlem, boylam)
+        val (temp, humidity) = if (uncertain) null to null else weather(enlem, boylam)
 
         val json = JSONObject()
             .put("AI_Tahmini", disease)
@@ -149,12 +198,20 @@ object LocalAnalyzer {
                     .put("Sicaklik", if (temp == null) "-" else "$temp °C")
                     .put("Nem", if (humidity == null) "-" else "%" + formatG(humidity))
             )
-            .put("Karar_Destek_Onerisi", KararDestek.sonMetin(disease, confidence, temp, humidity))
+            .put(
+                "Karar_Destek_Onerisi",
+                if (uncertain) "-" else KararDestek.sonMetin(disease, confidence, temp, humidity)
+            )
             .put(
                 "Konum", JSONObject()
                     .put("Enlem", enlem).put("Boylam", boylam).put("Varsayilan", !hasLocation)
             )
         val top3 = order.take(3).map { classes[it] to probs[it].toDouble() }
-        return AnalysisResult.fromJson(json).copy(topPredictions = top3)
+        return AnalysisResult.fromJson(json).copy(
+            topPredictions = top3,
+            photoCount = images.size,
+            bestPhotoIndex = bestPhoto,
+            note = notes.joinToString("\n").takeIf { it.isNotBlank() }
+        )
     }
 }

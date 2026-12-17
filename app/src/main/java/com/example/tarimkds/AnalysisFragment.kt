@@ -69,13 +69,17 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
     private lateinit var diseaseAnimation: DiseaseAnimationView
     private lateinit var txtAnimationCaption: TextView
 
+    private lateinit var photoStrip: View
+    private lateinit var photoThumbs: LinearLayout
+    private var rejectDialog: AlertDialog? = null
+
     private var tabsResult: AnalysisResult? = null
 
     private var panels: List<Pair<String, View>> = emptyList()
     private var buildingTabs = false
 
-    private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) vm.loadImage(uri)
+    private val pickImage = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) vm.loadImages(uris)
     }
 
     private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
@@ -111,6 +115,8 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         imgLeaf = view.findViewById(R.id.imgLeaf)
         emptyPhoto = view.findViewById(R.id.emptyPhoto)
         cardPhoto = view.findViewById(R.id.cardPhoto)
+        photoStrip = view.findViewById(R.id.photoStrip)
+        photoThumbs = view.findViewById(R.id.photoThumbs)
         btnCamera = view.findViewById(R.id.btnCamera)
         btnSelect = view.findViewById(R.id.btnSelect)
         btnAnalyze = view.findViewById(R.id.btnAnalyze)
@@ -176,7 +182,7 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         }
 
         btnCamera.setOnClickListener { launchCamera() }
-        btnSelect.setOnClickListener { pickImage.launch("image/*") }
+        btnSelect.setOnClickListener { if (checkRoom()) pickImage.launch("image/*") }
         cardPhoto.setOnClickListener { launchCamera() }
 
         val openInfo = View.OnClickListener {
@@ -201,7 +207,19 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         }
     }
 
+    private fun checkRoom(): Boolean {
+        val s = vm.state.value ?: return true
+        if (s.canAddMore) return true
+        vm.setStatus(
+            "En fazla ${AnalysisState.MAX_PHOTOS} fotoğraf eklenebilir. Yeni eklemek için küçük resimlerdeki ✕ ile birini kaldırın.",
+            busy = false,
+            kind = StatusKind.ERROR
+        )
+        return false
+    }
+
     private fun launchCamera() {
+        if (!checkRoom()) return
         val ctx = requireContext()
         val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
         val file = File(dir, "yaprak_${System.currentTimeMillis()}.jpg")
@@ -232,15 +250,118 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         val hasPhoto = s.imageBytes != null
         btnCamera.isEnabled = !s.busy
         btnSelect.isEnabled = !s.busy
-        btnCamera.text = if (hasPhoto) "Yeniden Çek" else "Fotoğraf Çek"
-        btnSelect.text = if (hasPhoto) "Başkasını Seç" else "Galeriden Seç"
+        btnCamera.text = if (hasPhoto) "Fotoğraf Ekle" else "Fotoğraf Çek"
+        btnSelect.text = if (hasPhoto) "Galeriden Ekle" else "Galeriden Seç"
         btnAnalyze.isEnabled = hasPhoto && !s.busy
         btnAnalyze.text = when {
-            s.busy && hasPhoto -> "Analiz ediliyor..."
+            s.busy && hasPhoto -> "Lütfen bekleyin..."
             !hasPhoto -> "Önce fotoğraf çekin veya seçin"
             s.result != null -> "Tekrar Analiz Et"
+            s.photos.size > 1 -> "${s.photos.size} Fotoğrafı Analiz Et"
             else -> "Yaprağı Analiz Et"
         }
+    }
+
+    private fun renderThumbs(s: AnalysisState) {
+        photoStrip.visibility = if (s.photos.size > 1) View.VISIBLE else View.GONE
+        photoThumbs.removeAllViews()
+        if (s.photos.size <= 1) return
+        val ctx = requireContext()
+        val size = Ui.dp(ctx, 68)
+        s.photos.forEachIndexed { i, photo ->
+            val card = MaterialCardView(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(size, size).apply { marginEnd = Ui.dp(ctx, 8) }
+                radius = Ui.dp(ctx, 10).toFloat()
+                cardElevation = 0f
+                strokeWidth = Ui.dp(ctx, if (i == s.selected) 3 else 1)
+                strokeColor = Color.parseColor(if (i == s.selected) "#2E7D32" else "#B0BEC5")
+                contentDescription = "Fotoğraf ${i + 1}" + if (i == s.selected) ", seçili" else ""
+                setOnClickListener { vm.selectPhoto(i) }
+            }
+            val frame = android.widget.FrameLayout(ctx)
+            frame.addView(
+                ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageBitmap(photo.bitmap)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+                android.widget.FrameLayout.LayoutParams(size, size)
+            )
+            val close = Ui.dp(ctx, 24)
+            frame.addView(
+                TextView(ctx).apply {
+                    text = "✕"
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    textSize = 12f
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(Color.parseColor("#99000000"))
+                    }
+                    contentDescription = "Fotoğraf ${i + 1} kaldır"
+                    isEnabled = !s.busy
+                    setOnClickListener { vm.removePhoto(i) }
+                },
+                android.widget.FrameLayout.LayoutParams(close, close, android.view.Gravity.TOP or android.view.Gravity.END)
+                    .apply { setMargins(0, Ui.dp(ctx, 3), Ui.dp(ctx, 3), 0) }
+            )
+            card.addView(frame)
+            photoThumbs.addView(card)
+        }
+        photoThumbs.addView(TextView(ctx).apply {
+            text = "${s.photos.size}/${AnalysisState.MAX_PHOTOS}"
+            setTextColor(Color.parseColor("#546E7A"))
+            textSize = 14f
+            setPadding(Ui.dp(ctx, 4), 0, Ui.dp(ctx, 4), 0)
+        })
+    }
+
+    private fun renderRejected(s: AnalysisState) {
+        val item = s.rejected.firstOrNull()
+        if (item == null || s.busy) {
+            rejectDialog?.dismiss()
+            rejectDialog = null
+            return
+        }
+        if (rejectDialog?.isShowing == true) return
+        val ctx = requireContext()
+        val image = ImageView(ctx).apply {
+            setImageBitmap(item.photo.bitmap)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            adjustViewBounds = true
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(ctx, 160))
+        }
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(ctx, 24), Ui.dp(ctx, 8), Ui.dp(ctx, 24), 0)
+            addView(image)
+            addView(TextView(ctx).apply {
+                text = item.problems.joinToString("\n") { "•  $it" } +
+                    "\n\nYaprağı yakından, gün ışığında ve telefonu sabit tutarak yeniden çekin."
+                setTextColor(Color.parseColor("#263238"))
+                textSize = 15f
+                setPadding(0, Ui.dp(ctx, 12), 0, 0)
+            })
+        }
+        rejectDialog = AlertDialog.Builder(ctx)
+            .setTitle("Fotoğraf uygun değil")
+            .setView(body)
+            .setCancelable(false)
+            .setPositiveButton("Bu fotoğrafı kullanma") { _, _ ->
+                rejectDialog = null
+                vm.dropRejected()
+            }
+            .setNegativeButton("Yine de ekle") { _, _ ->
+                rejectDialog = null
+                vm.acceptRejected()
+            }
+            .show()
+    }
+
+    override fun onDestroyView() {
+        rejectDialog?.dismiss()
+        rejectDialog = null
+        super.onDestroyView()
     }
 
     private fun renderStatus(s: AnalysisState) {
@@ -336,8 +457,10 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         cardPhoto.isClickable = s.bitmap == null && !s.busy
         cardPhoto.isFocusable = cardPhoto.isClickable
         renderButtons(s)
+        renderThumbs(s)
         renderStatus(s)
         renderSteps(s)
+        renderRejected(s)
 
         val r = s.result
         if (r == null) {
@@ -354,7 +477,7 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         txtTemp.text = r.temperature
         txtHumidity.text = r.humidity
         if (!DiseaseNames.isSupported(r.rawDisease)) {
-            showUnsupported()
+            showUnsupported(r)
             return
         }
         txtDisease.text = DiseaseNames.display(r.rawDisease)
@@ -365,6 +488,7 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         txtLocation.visibility = if (r.locationText != null) View.VISIBLE else View.GONE
         txtLocation.text = "Hava verisinin alındığı konum: ${r.locationText}"
         showProbability(r.rawDisease, r.scoreRaw)
+        r.note?.let { txtProbabilityRange.append("\n$it") }
         showAlternatives(r)
         styleRecommendationCard(r.rawDisease, r.recommendation)
         if (tabsResult !== r) {
@@ -374,12 +498,14 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
         }
     }
 
-    private fun showUnsupported() {
+    private fun showUnsupported(r: AnalysisResult) {
         txtDisease.text = "Sonuç belirlenemedi"
         btnDiseaseInfo.visibility = View.GONE
         txtConfidence.text = "Güvenilir bir sonuç bulunamadı."
         progressProbability.progress = 0
-        txtProbabilityRange.text = "Hastalıklı görünen yaprağı yakından ve gün ışığında yeniden çekip tekrar deneyin."
+        txtLocation.visibility = View.GONE
+        txtProbabilityRange.text = (r.note?.let { "$it\n\n" } ?: "") +
+            "Hastalıklı görünen domates yaprağını yakından ve gün ışığında yeniden çekip tekrar deneyin."
         txtAlternatives.visibility = View.GONE
         cardRecommendation.visibility = View.GONE
         cardTabs.visibility = View.GONE

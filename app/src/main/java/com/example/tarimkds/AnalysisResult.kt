@@ -9,7 +9,10 @@ data class AnalysisResult(
     val humidity: String,
     val recommendation: String,
     val locationText: String?,
-    val topPredictions: List<Pair<String, Double>> = emptyList()
+    val topPredictions: List<Pair<String, Double>> = emptyList(),
+    val photoCount: Int = 1,
+    val bestPhotoIndex: Int = 0,
+    val note: String? = null
 ) {
     companion object {
         fun fromJson(json: JSONObject): AnalysisResult {
