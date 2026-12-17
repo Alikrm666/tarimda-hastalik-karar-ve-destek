@@ -343,19 +343,21 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
                 setPadding(0, Ui.dp(ctx, 12), 0, 0)
             })
         }
-        rejectDialog = AlertDialog.Builder(ctx)
-            .setTitle("Fotoğraf uygun değil")
+        val builder = AlertDialog.Builder(ctx)
+            .setTitle(if (item.canOverride) "Fotoğraf uygun değil" else "Domates yaprağı bulunamadı")
             .setView(body)
             .setCancelable(false)
-            .setPositiveButton("Bu fotoğrafı kullanma") { _, _ ->
+            .setPositiveButton(if (item.canOverride) "Bu fotoğrafı kullanma" else "Tamam") { _, _ ->
                 rejectDialog = null
                 vm.dropRejected()
             }
-            .setNegativeButton("Yine de ekle") { _, _ ->
+        if (item.canOverride) {
+            builder.setNegativeButton("Yine de ekle") { _, _ ->
                 rejectDialog = null
                 vm.acceptRejected()
             }
-            .show()
+        }
+        rejectDialog = builder.show()
     }
 
     override fun onDestroyView() {

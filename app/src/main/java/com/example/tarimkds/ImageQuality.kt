@@ -10,6 +10,7 @@ data class QualityReport(
     val problems: List<String>
 ) {
     val ok: Boolean get() = problems.isEmpty()
+    val notLeaf: Boolean get() = leafRatio < ImageQuality.MIN_LEAF_RATIO
 }
 
 object ImageQuality {
@@ -17,7 +18,7 @@ object ImageQuality {
     private const val MIN_BRIGHTNESS = 45.0
     private const val MAX_BRIGHTNESS = 235.0
     private const val MIN_SHARPNESS = 30.0
-    private const val MIN_LEAF_RATIO = 0.20
+    const val MIN_LEAF_RATIO = 0.15
 
     fun check(source: Bitmap): QualityReport {
         val longest = maxOf(source.width, source.height)
@@ -42,7 +43,7 @@ object ImageQuality {
             gray[i] = y
             sum += y
             Color.RGBToHSV(r, g, b, hsv)
-            if (hsv[0] in 18f..170f && hsv[1] >= 0.18f && hsv[2] >= 0.15f) leaf++
+            if (hsv[0] in 48f..170f && hsv[1] >= 0.20f && hsv[2] >= 0.15f) leaf++
         }
         val brightness = sum / pixels.size
         val leafRatio = leaf.toDouble() / pixels.size
@@ -68,7 +69,7 @@ object ImageQuality {
             brightness > MAX_BRIGHTNESS -> problems += "Fotoğraf aşırı parlak, yaprak seçilemiyor."
         }
         if (sharpness < MIN_SHARPNESS) problems += "Fotoğraf bulanık, yaprak net görünmüyor."
-        if (leafRatio < MIN_LEAF_RATIO) problems += "Fotoğrafta yaprak görünmüyor ya da yaprak çok küçük."
+        if (leafRatio < MIN_LEAF_RATIO) problems += "Fotoğrafta domates yaprağı görünmüyor (masa, toprak gibi bir yüzey olabilir) ya da yaprak çok küçük."
         return QualityReport(brightness, sharpness, leafRatio, problems)
     }
 }

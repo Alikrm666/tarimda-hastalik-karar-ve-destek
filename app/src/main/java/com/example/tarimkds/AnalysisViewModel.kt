@@ -16,7 +16,7 @@ enum class StatusKind { INFO, BUSY, SUCCESS, ERROR }
 
 class LeafPhoto(val bitmap: Bitmap, val bytes: ByteArray)
 
-class RejectedPhoto(val photo: LeafPhoto, val problems: List<String>)
+class RejectedPhoto(val photo: LeafPhoto, val problems: List<String>, val canOverride: Boolean)
 
 data class AnalysisState(
     val photos: List<LeafPhoto> = emptyList(),
@@ -111,7 +111,7 @@ class AnalysisViewModel(app: Application) : AndroidViewModel(app) {
                             report.brightness, report.sharpness, report.leafRatio
                         )
                     )
-                    if (report.ok) accepted += photo else rejected += RejectedPhoto(photo, report.problems)
+                    if (report.ok) accepted += photo else rejected += RejectedPhoto(photo, report.problems, !report.notLeaf)
                 }.onFailure {
                     Log.w(TAG, "Fotoğraf okunamadı", it)
                     failed++
