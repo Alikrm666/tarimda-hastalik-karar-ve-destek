@@ -344,7 +344,7 @@ class AnalysisFragment : Fragment(R.layout.fragment_analysis) {
             })
         }
         val builder = AlertDialog.Builder(ctx)
-            .setTitle(if (item.canOverride) "Fotoğraf uygun değil" else "Yaprak bulunamadı")
+            .setTitle(if (item.canOverride) "Fotoğraf uygun değil" else "Domates yaprağı bulunamadı")
             .setView(body)
             .setCancelable(false)
             .setPositiveButton(if (item.canOverride) "Bu fotoğrafı kullanma" else "Tamam") { _, _ ->

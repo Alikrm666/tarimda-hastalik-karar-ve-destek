@@ -111,7 +111,17 @@ class AnalysisViewModel(app: Application) : AndroidViewModel(app) {
                             report.brightness, report.sharpness, report.plantScore
                         )
                     )
-                    if (report.ok) accepted += photo else rejected += RejectedPhoto(photo, report.problems, !report.notLeaf)
+                    val notTomato = !report.notLeaf && LocalAnalyzer.isNotTomato(getApplication(), bytes)
+                    val problems = if (notTomato) {
+                        listOf("Bu fotoğraf domates yaprağına benzemiyor. Başka bir bitki ya da nesne çekilmiş olabilir.") + report.problems
+                    } else {
+                        report.problems
+                    }
+                    if (problems.isEmpty()) {
+                        accepted += photo
+                    } else {
+                        rejected += RejectedPhoto(photo, problems, !report.notLeaf && !notTomato)
+                    }
                 }.onFailure {
                     Log.w(TAG, "Fotoğraf okunamadı", it)
                     failed++

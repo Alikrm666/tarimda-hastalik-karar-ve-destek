@@ -18,8 +18,8 @@ import kotlin.math.roundToLong
 
 object LocalAnalyzer {
     private const val TAG = "CihazdaAnaliz"
-    private const val MODEL_ASSET = "tarimkds_v5.tflite"
-    private const val CALIBRATION_ASSET = "tarimkds_v5_kalibrasyon.json"
+    private val MODEL_VERSIONS = listOf("v6", "v5")
+    const val NOT_TOMATO = "Domates_Degil"
 
     var modelName: String? = null
         private set
@@ -41,9 +41,11 @@ object LocalAnalyzer {
     private fun ensureLoaded(context: Context): Interpreter {
         interpreter?.let { return it }
         val assets = context.applicationContext.assets
-        val modelAsset = MODEL_ASSET
+        val available = assets.list("").orEmpty().toSet()
+        val version = MODEL_VERSIONS.firstOrNull { "tarimkds_$it.tflite" in available } ?: MODEL_VERSIONS.last()
+        val modelAsset = "tarimkds_$version.tflite"
         runCatching {
-            val json = JSONObject(assets.open(CALIBRATION_ASSET).bufferedReader().use { it.readText() })
+            val json = JSONObject(assets.open("tarimkds_${version}_kalibrasyon.json").bufferedReader().use { it.readText() })
             temperature = json.optDouble("sicaklik", 1.0).toFloat()
             val arr = json.optJSONArray("siniflar")
             if (arr != null && arr.length() > 0) classes = List(arr.length()) { arr.getString(it) }
@@ -136,6 +138,16 @@ object LocalAnalyzer {
         return 1.0 - h / ln(probs.size.toDouble())
     }
 
+    private fun notTomatoIndex(): Int = classes.indexOf(NOT_TOMATO)
+
+    fun isNotTomato(context: Context, imageBytes: ByteArray): Boolean {
+        val model = runCatching { ensureLoaded(context) }.getOrNull() ?: return false
+        val neg = notTomatoIndex()
+        if (neg < 0) return false
+        val probs = predict(model, imageBytes)
+        return probs.indices.maxByOrNull { probs[it] } == neg
+    }
+
     fun analyze(context: Context, imageBytes: ByteArray, lat: Double?, lon: Double?): AnalysisResult =
         analyzeMany(context, listOf(imageBytes), lat, lon)
 
@@ -148,6 +160,20 @@ object LocalAnalyzer {
             throw AnalysisException("Teşhis modeli açılamadı. Uygulamayı kapatıp yeniden açın.")
         }
         val perPhoto = images.map { predict(model, it) }
+        val neg = notTomatoIndex()
+        if (neg >= 0) {
+            val rejected = perPhoto.indices.filter { i -> perPhoto[i].indices.maxByOrNull { perPhoto[i][it] } == neg }
+            if (rejected.isNotEmpty()) {
+                throw AnalysisException(
+                    if (images.size == 1) {
+                        "Bu fotoğraf bir domates yaprağı değil. Lütfen domates yaprağının fotoğrafını çekin."
+                    } else {
+                        rejected.joinToString(", ") { "${it + 1}." } +
+                            " fotoğraf domates yaprağı değil. Bu fotoğrafları kaldırıp tekrar deneyin."
+                    }
+                )
+            }
+        }
         val weights = perPhoto.map { certainty(it) }
         val usable = perPhoto.indices.filter { weights[it] >= MIN_PHOTO_CERTAINTY }
 
@@ -159,10 +185,10 @@ object LocalAnalyzer {
             for (p in perPhoto) for (c in probs.indices) probs[c] += p[c] / perPhoto.size
         }
 
-        val order = probs.indices.sortedByDescending { probs[it] }
+        val order = probs.indices.filter { it != neg }.sortedByDescending { probs[it] }
         val index = order.first()
         val confidence = probs[index].toDouble()
-        val votes = perPhoto.map { p -> p.indices.maxByOrNull { p[it] } ?: 0 }
+        val votes = perPhoto.map { p -> p.indices.filter { it != neg }.maxByOrNull { p[it] } ?: 0 }
         val agree = votes.count { it == index }
         val bestPhoto = perPhoto.indices.maxByOrNull { perPhoto[it][index] * weights[it] } ?: 0
 
