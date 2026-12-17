@@ -1,41 +1,31 @@
 *.iml
 .gradle
-/local.properties
+local.properties
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml
+/.idea/.name
 .DS_Store
 /build
 /captures
 .externalNativeBuild
 .cxx
-local.properties
+.kotlin/
 
-# --- Depo ekleri ---
-# Yedek klasörleri
 /yedek-*/
-# Python
+/temizlik-oncesi-yedek-*.zip
+
 __pycache__/
 *.pyc
 .venv/
 venv/
-# Sunucu yedekleri ve eğitim günlükleri
 /sunucu/main_yedek_*.py
-/sunucu/egitim/egitim_log.txt
-# Ara/çift model dosyaları (yalnızca kullanılan .h5 modeller depoda)
-/sunucu/egitim/modeller/*.keras
-# Veri seti depoya konmaz
-PlantVillage/
-.kotlin/
-
-# v4 eğitim verisi (PlantDoc indirmesi ve temizlenmiş kopyalar)
-/sunucu/egitim/veri/
-
-# Sunucudaki kullanıcı hesapları, geçmiş ve fotoğraflar (kişisel veri, depoya konmaz)
 /sunucu/veri/
+/sunucu/egitim/
 
-# Temizlik öncesi yerel yedek (içinde gizli anahtar var, depoya konmaz)
-/temizlik-oncesi-yedek-*.zip
+PlantVillage/

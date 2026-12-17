@@ -1,14 +1,4 @@
-# Sunucu
 fastapi==0.165.0
 uvicorn==0.54.0
 python-multipart==0.0.34
 requests==2.34.2
-# Eğitim notebook'ları (Colab'da çalıştırıldı)
-tensorflow==2.21.0
-numpy==2.5.5
-pillow==12.3.0
-pandas==2.3.3
-scikit-learn==1.9.1
-matplotlib==3.11.2
-seaborn==0.13.2
-nbconvert==7.17.2

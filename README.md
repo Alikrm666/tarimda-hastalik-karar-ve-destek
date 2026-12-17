@@ -9,8 +9,7 @@ karar destek sistemi. Bitirme projesi.
 |---|---|
 | `app/` | Android uygulaması (Kotlin): fotoğraf, cihazda teşhis (TFLite), geçmiş, hastalık kartları, hava ve risk, ilaçlama hatırlatıcısı |
 | `sunucu/` | FastAPI sunucusu: kullanıcı hesapları, şifre sıfırlama, analiz geçmişinin eşitlenmesi |
-| `egitim/` | v5 ve v6 model eğitim defterleri ve sonuçları (`ciktilar_v5/`, `ciktilar_v6/`) |
-| `sunucu/egitim/` | Önceki modellerin (v2, v4) eğitim defterleri, sonuçları ve `.h5` modelleri |
+| `egitim/` | v6 model eğitim defteri ve sonuçları (`ciktilar_v6/`) |
 
 ## Model (v6)
 
@@ -20,7 +19,7 @@ karar destek sistemi. Bitirme projesi.
   Domates Değil çıkan fotoğraf uygulamada reddedilir (masa, toprak, eşya, başka bitkiler).
 - Veri: PlantVillage (laboratuvar) + PlantDoc, Tomato-Village ve Bangladeş tarla fotoğrafları; Domates Değil için COCO val2017,
   DTD dokuları, PlantDoc'un domates dışı bitkileri ve PlantVillage biber/patates. Veri setleri depoda yoktur.
-- Eğitim: `egitim/model_egitimi_v6_yalniz_domates.ipynb` (Google Colab). Önceki sürüm: `egitim/model_egitimi_v5_tarla.ipynb`.
+- Eğitim: `egitim/model_egitimi_v6_yalniz_domates.ipynb` (Google Colab).
 - Analizde en fazla 5 fotoğraf birlikte değerlendirilir; karanlık veya bulanık fotoğraflarda uyarı verilir.
 
 | Test kümesi | v5 doğruluk | v6 doğruluk |
