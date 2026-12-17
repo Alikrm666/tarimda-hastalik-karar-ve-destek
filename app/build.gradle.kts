@@ -39,6 +39,7 @@ dependencies {
     implementation("androidx.room:room-runtime:2.8.5")
     annotationProcessor("androidx.room:room-compiler:2.8.5")
     implementation("com.google.ai.edge.litert:litert:1.4.2")
+    implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)

@@ -107,8 +107,8 @@ class AnalysisViewModel(app: Application) : AndroidViewModel(app) {
                     val report = ImageQuality.check(bitmap)
                     Log.i(
                         TAG,
-                        "Kalite: parlaklık=%.1f netlik=%.1f yaprak=%.2f".format(
-                            report.brightness, report.sharpness, report.leafRatio
+                        "Kalite: parlaklık=%.1f netlik=%.1f bitki=%.2f".format(
+                            report.brightness, report.sharpness, report.plantScore
                         )
                     )
                     if (report.ok) accepted += photo else rejected += RejectedPhoto(photo, report.problems, !report.notLeaf)

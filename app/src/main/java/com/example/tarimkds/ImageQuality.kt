@@ -1,24 +1,51 @@
 package com.example.tarimkds
 
 import android.graphics.Bitmap
-import android.graphics.Color
+import android.util.Log
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.label.ImageLabeler
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import java.util.concurrent.TimeUnit
 
 data class QualityReport(
     val brightness: Double,
     val sharpness: Double,
-    val leafRatio: Double,
+    val plantScore: Double,
+    val labels: List<Pair<String, Float>>,
     val problems: List<String>
 ) {
     val ok: Boolean get() = problems.isEmpty()
-    val notLeaf: Boolean get() = leafRatio < ImageQuality.MIN_LEAF_RATIO
+    val notLeaf: Boolean get() = plantScore < ImageQuality.MIN_PLANT_SCORE
 }
 
 object ImageQuality {
+    private const val TAG = "FotoKontrol"
     private const val SIDE = 256
     private const val MIN_BRIGHTNESS = 45.0
     private const val MAX_BRIGHTNESS = 235.0
     private const val MIN_SHARPNESS = 30.0
-    const val MIN_LEAF_RATIO = 0.15
+    const val MIN_PLANT_SCORE = 0.45
+
+    private val PLANT_LABELS = setOf(
+        "Plant", "Flora", "Flower", "Petal", "Vegetable", "Garden", "Branch", "Twig",
+        "Jungle", "Forest", "Field", "Farm", "Prairie", "Flowerpot", "Fruit", "Pest", "Larva"
+    )
+
+    private val labeler: ImageLabeler by lazy {
+        ImageLabeling.getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(0.2f).build())
+    }
+
+    private fun labels(bitmap: Bitmap): List<Pair<String, Float>>? = try {
+        val task = labeler.process(InputImage.fromBitmap(bitmap, 0))
+        Tasks.await(task, 10, TimeUnit.SECONDS)
+            .map { it.text to it.confidence }
+            .sortedByDescending { it.second }
+    } catch (e: Exception) {
+        Log.w(TAG, "Nesne tanıma çalışmadı, bitki kontrolü atlandı", e)
+        null
+    }
 
     fun check(source: Bitmap): QualityReport {
         val longest = maxOf(source.width, source.height)
@@ -31,22 +58,14 @@ object ImageQuality {
         if (small !== source) small.recycle()
 
         val gray = DoubleArray(pixels.size)
-        val hsv = FloatArray(3)
         var sum = 0.0
-        var leaf = 0
         for (i in pixels.indices) {
             val p = pixels[i]
-            val r = (p shr 16) and 0xFF
-            val g = (p shr 8) and 0xFF
-            val b = p and 0xFF
-            val y = 0.299 * r + 0.587 * g + 0.114 * b
+            val y = 0.299 * ((p shr 16) and 0xFF) + 0.587 * ((p shr 8) and 0xFF) + 0.114 * (p and 0xFF)
             gray[i] = y
             sum += y
-            Color.RGBToHSV(r, g, b, hsv)
-            if (hsv[0] in 48f..170f && hsv[1] >= 0.20f && hsv[2] >= 0.15f) leaf++
         }
         val brightness = sum / pixels.size
-        val leafRatio = leaf.toDouble() / pixels.size
 
         var lapSum = 0.0
         var lapSq = 0.0
@@ -63,13 +82,20 @@ object ImageQuality {
         val mean = if (n > 0) lapSum / n else 0.0
         val sharpness = if (n > 0) lapSq / n - mean * mean else 0.0
 
+        val found = labels(source)
+        val plantScore = found?.filter { it.first in PLANT_LABELS }?.maxOfOrNull { it.second }?.toDouble()
+            ?: if (found == null) 1.0 else 0.0
+        Log.i(TAG, "Etiketler: ${found?.take(5)} bitki=$plantScore")
+
         val problems = mutableListOf<String>()
+        if (plantScore < MIN_PLANT_SCORE) {
+            problems += "Fotoğrafta bitki ya da yaprak bulunamadı. Masa, toprak, duvar gibi bir nesne çekilmiş olabilir."
+        }
         when {
             brightness < MIN_BRIGHTNESS -> problems += "Fotoğraf çok karanlık."
             brightness > MAX_BRIGHTNESS -> problems += "Fotoğraf aşırı parlak, yaprak seçilemiyor."
         }
         if (sharpness < MIN_SHARPNESS) problems += "Fotoğraf bulanık, yaprak net görünmüyor."
-        if (leafRatio < MIN_LEAF_RATIO) problems += "Fotoğrafta domates yaprağı görünmüyor (masa, toprak gibi bir yüzey olabilir) ya da yaprak çok küçük."
-        return QualityReport(brightness, sharpness, leafRatio, problems)
+        return QualityReport(brightness, sharpness, plantScore, found.orEmpty(), problems)
     }
 }
