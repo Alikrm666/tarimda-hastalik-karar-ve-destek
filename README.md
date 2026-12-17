@@ -9,24 +9,35 @@ karar destek sistemi. Bitirme projesi.
 |---|---|
 | `app/` | Android uygulaması (Kotlin): fotoğraf, cihazda teşhis (TFLite), geçmiş, hastalık kartları, hava ve risk, ilaçlama hatırlatıcısı |
 | `sunucu/` | FastAPI sunucusu: kullanıcı hesapları, şifre sıfırlama, analiz geçmişinin eşitlenmesi |
-| `egitim/` | v5 model eğitim defteri ve sonuçları (`ciktilar_v5/`) |
+| `egitim/` | v5 ve v6 model eğitim defterleri ve sonuçları (`ciktilar_v5/`, `ciktilar_v6/`) |
 | `sunucu/egitim/` | Önceki modellerin (v2, v4) eğitim defterleri, sonuçları ve `.h5` modelleri |
 
-## Model (v5)
+## Model (v6)
 
-- Teşhis telefonda, internetsiz yapılır: `app/src/main/assets/tarimkds_v5.tflite` (EfficientNetV2-B0, float16, 12 MB)
-  ve sıcaklık ölçekleme kalibrasyonu `tarimkds_v5_kalibrasyon.json` (T=0,95).
-- Sınıflar: Sağlıklı, Bakteriyel Leke, Erken Yanıklık, Geç Yanıklık, Yaprak Küfü, Septorya Yaprak Lekesi.
-- Veri: PlantVillage (laboratuvar) + PlantDoc, Tomato-Village ve Bangladeş tarla fotoğrafları. Veri setleri depoda yoktur.
-- Eğitim: `egitim/model_egitimi_v5_tarla.ipynb` (Google Colab).
+- Teşhis telefonda, internetsiz yapılır: `app/src/main/assets/tarimkds_v6.tflite` (EfficientNetV2-B0, float16, 12 MB)
+  ve sıcaklık ölçekleme kalibrasyonu `tarimkds_v6_kalibrasyon.json` (T=0,70).
+- Sınıflar: Sağlıklı, Bakteriyel Leke, Erken Yanıklık, Geç Yanıklık, Yaprak Küfü, Septorya Yaprak Lekesi ve **Domates Değil**.
+  Domates Değil çıkan fotoğraf uygulamada reddedilir (masa, toprak, eşya, başka bitkiler).
+- Veri: PlantVillage (laboratuvar) + PlantDoc, Tomato-Village ve Bangladeş tarla fotoğrafları; Domates Değil için COCO val2017,
+  DTD dokuları, PlantDoc'un domates dışı bitkileri ve PlantVillage biber/patates. Veri setleri depoda yoktur.
+- Eğitim: `egitim/model_egitimi_v6_yalniz_domates.ipynb` (Google Colab). Önceki sürüm: `egitim/model_egitimi_v5_tarla.ipynb`.
+- Analizde en fazla 5 fotoğraf birlikte değerlendirilir; karanlık veya bulanık fotoğraflarda uyarı verilir.
 
-| Test kümesi | v4 doğruluk | v5 doğruluk |
+| Test kümesi | v5 doğruluk | v6 doğruluk |
 |---|---|---|
-| Laboratuvar (PlantVillage, n=1403) | %92,4 | %98,8 |
-| Tarla: PlantDoc (n=49) | %49,0 | %67,3 |
-| Tarla: hepsi (n=350) | %34,3 | %90,0 |
+| Laboratuvar (PlantVillage, n=1403) | %98,8 | %99,7 |
+| Tarla: PlantDoc (n=49) | %67,3 | %63,3 |
+| Tarla: hepsi (n=351) | %90,0 | %92,3 |
 
-Grafikler, karmaşıklık matrisi ve sınıf raporları: `egitim/ciktilar_v5/`.
+| Domates olmayan fotoğraf | v5 reddetme | v6 reddetme |
+|---|---|---|
+| COCO günlük sahneler (n=450) | %47,1 | %100 |
+| DTD yüzey dokuları (n=450) | %47,3 | %100 |
+| PlantVillage biber/patates (n=450) | %8,2 | %99,1 |
+| PlantDoc diğer bitkiler (n=167) | %18,0 | %92,8 |
+| Hepsi (n=1517) | %32,4 | %99,0 |
+
+v5'in reddetmesi uygulamadaki kuralla ölçülmüştür (en yüksek olasılık %45'in altı). Grafikler ve raporlar: `egitim/ciktilar_v6/`.
 
 ## Sunucuyu çalıştırma
 

@@ -18,7 +18,7 @@ import kotlin.math.roundToLong
 
 object LocalAnalyzer {
     private const val TAG = "CihazdaAnaliz"
-    private val MODEL_VERSIONS = listOf("v6", "v5")
+    private val MODEL_VERSIONS = listOf("v6")
     const val NOT_TOMATO = "Domates_Degil"
 
     var modelName: String? = null

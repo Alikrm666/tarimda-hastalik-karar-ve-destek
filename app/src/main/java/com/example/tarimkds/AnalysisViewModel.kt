@@ -107,11 +107,11 @@ class AnalysisViewModel(app: Application) : AndroidViewModel(app) {
                     val report = ImageQuality.check(bitmap)
                     Log.i(
                         TAG,
-                        "Kalite: parlaklık=%.1f netlik=%.1f bitki=%.2f".format(
-                            report.brightness, report.sharpness, report.plantScore
+                        "Kalite: parlaklık=%.1f netlik=%.1f".format(
+                            report.brightness, report.sharpness
                         )
                     )
-                    val notTomato = !report.notLeaf && LocalAnalyzer.isNotTomato(getApplication(), bytes)
+                    val notTomato = LocalAnalyzer.isNotTomato(getApplication(), bytes)
                     val problems = if (notTomato) {
                         listOf("Bu fotoğraf domates yaprağına benzemiyor. Başka bir bitki ya da nesne çekilmiş olabilir.") + report.problems
                     } else {
@@ -120,7 +120,7 @@ class AnalysisViewModel(app: Application) : AndroidViewModel(app) {
                     if (problems.isEmpty()) {
                         accepted += photo
                     } else {
-                        rejected += RejectedPhoto(photo, problems, !report.notLeaf && !notTomato)
+                        rejected += RejectedPhoto(photo, problems, !notTomato)
                     }
                 }.onFailure {
                     Log.w(TAG, "Fotoğraf okunamadı", it)

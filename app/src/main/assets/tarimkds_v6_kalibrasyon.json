@@ -1,11 +1,12 @@
 {
-  "sicaklik": 0.95,
+  "sicaklik": 0.7,
   "siniflar": [
     "Saglikli",
     "Bakteriyel_Leke",
     "Erken_Yaniklik",
     "Gec_Yaniklik",
     "Yaprak_Kufu",
-    "Septorya_Yaprak_Lekesi"
+    "Septorya_Yaprak_Lekesi",
+    "Domates_Degil"
   ]
 }

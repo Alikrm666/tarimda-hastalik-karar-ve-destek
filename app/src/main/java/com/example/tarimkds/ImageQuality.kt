@@ -1,51 +1,20 @@
 package com.example.tarimkds
 
 import android.graphics.Bitmap
-import android.util.Log
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.label.ImageLabeler
-import com.google.mlkit.vision.label.ImageLabeling
-import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
-import java.util.concurrent.TimeUnit
 
 data class QualityReport(
     val brightness: Double,
     val sharpness: Double,
-    val plantScore: Double,
-    val labels: List<Pair<String, Float>>,
     val problems: List<String>
 ) {
     val ok: Boolean get() = problems.isEmpty()
-    val notLeaf: Boolean get() = plantScore < ImageQuality.MIN_PLANT_SCORE
 }
 
 object ImageQuality {
-    private const val TAG = "FotoKontrol"
     private const val SIDE = 256
     private const val MIN_BRIGHTNESS = 45.0
     private const val MAX_BRIGHTNESS = 235.0
     private const val MIN_SHARPNESS = 30.0
-    const val MIN_PLANT_SCORE = 0.45
-
-    private val PLANT_LABELS = setOf(
-        "Plant", "Flora", "Flower", "Petal", "Vegetable", "Garden", "Branch", "Twig",
-        "Jungle", "Forest", "Field", "Farm", "Prairie", "Flowerpot", "Fruit", "Pest", "Larva"
-    )
-
-    private val labeler: ImageLabeler by lazy {
-        ImageLabeling.getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(0.2f).build())
-    }
-
-    private fun labels(bitmap: Bitmap): List<Pair<String, Float>>? = try {
-        val task = labeler.process(InputImage.fromBitmap(bitmap, 0))
-        Tasks.await(task, 10, TimeUnit.SECONDS)
-            .map { it.text to it.confidence }
-            .sortedByDescending { it.second }
-    } catch (e: Exception) {
-        Log.w(TAG, "Nesne tanıma çalışmadı, bitki kontrolü atlandı", e)
-        null
-    }
 
     fun check(source: Bitmap): QualityReport {
         val longest = maxOf(source.width, source.height)
@@ -82,20 +51,12 @@ object ImageQuality {
         val mean = if (n > 0) lapSum / n else 0.0
         val sharpness = if (n > 0) lapSq / n - mean * mean else 0.0
 
-        val found = labels(source)
-        val plantScore = found?.filter { it.first in PLANT_LABELS }?.maxOfOrNull { it.second }?.toDouble()
-            ?: if (found == null) 1.0 else 0.0
-        Log.i(TAG, "Etiketler: ${found?.take(5)} bitki=$plantScore")
-
         val problems = mutableListOf<String>()
-        if (plantScore < MIN_PLANT_SCORE) {
-            problems += "Fotoğrafta bitki ya da yaprak bulunamadı. Masa, toprak, duvar gibi bir nesne çekilmiş olabilir."
-        }
         when {
             brightness < MIN_BRIGHTNESS -> problems += "Fotoğraf çok karanlık."
             brightness > MAX_BRIGHTNESS -> problems += "Fotoğraf aşırı parlak, yaprak seçilemiyor."
         }
         if (sharpness < MIN_SHARPNESS) problems += "Fotoğraf bulanık, yaprak net görünmüyor."
-        return QualityReport(brightness, sharpness, plantScore, found.orEmpty(), problems)
+        return QualityReport(brightness, sharpness, problems)
     }
 }

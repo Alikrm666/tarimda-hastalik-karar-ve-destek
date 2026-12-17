@@ -1,0 +1,8 @@
+Sinif,PV egitim,Tarla egitim,Degil egitim,Dogrulama,Test laboratuvar (PlantVillage),Test tarla: PlantDoc,Test tarla: Tomato-Village,Test tarla: Bangladeş,Test tarla: hepsi,Test domates değil: COCO,Test domates değil: DTD,Test domates değil: PlantVillage biber/patates,Test domates değil: PlantDoc diğer bitkiler,Test domates değil: hepsi
+Saglikli,1114,161,0,36,238,8,22,15,45,0,0,0,0,0
+Bakteriyel_Leke,1489,207,0,40,319,7,0,57,64,0,0,0,0,0
+Erken_Yaniklik,700,323,0,79,150,9,50,31,90,0,0,0,0,0
+Gec_Yaniklik,1336,394,0,109,287,9,92,25,126,0,0,0,0,0
+Yaprak_Kufu,666,100,0,18,143,6,0,10,16,0,0,0,0,0
+Septorya_Yaprak_Lekesi,1240,119,0,21,266,10,0,0,10,0,0,0,0,0
+Domates_Degil,0,0,7678,1594,0,0,0,0,0,450,450,450,167,1517

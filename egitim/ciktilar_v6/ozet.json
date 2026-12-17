@@ -1,0 +1,149 @@
+{
+  "secilen_govde": "efficientnetv2b0",
+  "aday_tarla_dogrulama": {
+    "efficientnetv2b0": 0.9636
+  },
+  "aday_egitim_dk": {
+    "efficientnetv2b0": 75.2
+  },
+  "sicaklik": 0.7,
+  "tflite_mb": 12.19,
+  "tflite_tur": "float16",
+  "karsilastirma": [
+    {
+      "Test kümesi": "laboratuvar (PlantVillage)",
+      "n": 1403,
+      "v5 doğruluk": 0.9879,
+      "v5 yanlış ret": 0.0078,
+      "v5 makro F1": 0.9867,
+      "v6 doğruluk": 0.9971,
+      "v6 yanlış ret": 0.0,
+      "v6 makro F1": 0.9971,
+      "v5 doğru ret": NaN,
+      "v6 doğru ret": NaN
+    },
+    {
+      "Test kümesi": "tarla: PlantDoc",
+      "n": 49,
+      "v5 doğruluk": 0.6735,
+      "v5 yanlış ret": 0.1633,
+      "v5 makro F1": 0.6395,
+      "v6 doğruluk": 0.6327,
+      "v6 yanlış ret": 0.2041,
+      "v6 makro F1": 0.6431,
+      "v5 doğru ret": NaN,
+      "v6 doğru ret": NaN
+    },
+    {
+      "Test kümesi": "tarla: Tomato-Village",
+      "n": 164,
+      "v5 doğruluk": 0.8841,
+      "v5 yanlış ret": 0.0,
+      "v5 makro F1": 0.4334,
+      "v6 doğruluk": 0.9451,
+      "v6 yanlış ret": 0.0,
+      "v6 makro F1": 0.4683,
+      "v5 doğru ret": NaN,
+      "v6 doğru ret": NaN
+    },
+    {
+      "Test kümesi": "tarla: Bangladeş",
+      "n": 138,
+      "v5 doğruluk": 1.0,
+      "v5 yanlış ret": 0.0,
+      "v5 makro F1": 0.8333,
+      "v6 doğruluk": 1.0,
+      "v6 yanlış ret": 0.0,
+      "v6 makro F1": 0.8333,
+      "v5 doğru ret": NaN,
+      "v6 doğru ret": NaN
+    },
+    {
+      "Test kümesi": "tarla: hepsi",
+      "n": 351,
+      "v5 doğruluk": 0.9003,
+      "v5 yanlış ret": 0.0228,
+      "v5 makro F1": 0.8597,
+      "v6 doğruluk": 0.9231,
+      "v6 yanlış ret": 0.0285,
+      "v6 makro F1": 0.894,
+      "v5 doğru ret": NaN,
+      "v6 doğru ret": NaN
+    },
+    {
+      "Test kümesi": "domates değil: COCO",
+      "n": 450,
+      "v5 doğruluk": NaN,
+      "v5 yanlış ret": NaN,
+      "v5 makro F1": NaN,
+      "v6 doğruluk": NaN,
+      "v6 yanlış ret": NaN,
+      "v6 makro F1": NaN,
+      "v5 doğru ret": 0.4711,
+      "v6 doğru ret": 1.0
+    },
+    {
+      "Test kümesi": "domates değil: DTD",
+      "n": 450,
+      "v5 doğruluk": NaN,
+      "v5 yanlış ret": NaN,
+      "v5 makro F1": NaN,
+      "v6 doğruluk": NaN,
+      "v6 yanlış ret": NaN,
+      "v6 makro F1": NaN,
+      "v5 doğru ret": 0.4733,
+      "v6 doğru ret": 1.0
+    },
+    {
+      "Test kümesi": "domates değil: PlantVillage biber/patates",
+      "n": 450,
+      "v5 doğruluk": NaN,
+      "v5 yanlış ret": NaN,
+      "v5 makro F1": NaN,
+      "v6 doğruluk": NaN,
+      "v6 yanlış ret": NaN,
+      "v6 makro F1": NaN,
+      "v5 doğru ret": 0.0822,
+      "v6 doğru ret": 0.9911
+    },
+    {
+      "Test kümesi": "domates değil: PlantDoc diğer bitkiler",
+      "n": 167,
+      "v5 doğruluk": NaN,
+      "v5 yanlış ret": NaN,
+      "v5 makro F1": NaN,
+      "v6 doğruluk": NaN,
+      "v6 yanlış ret": NaN,
+      "v6 makro F1": NaN,
+      "v5 doğru ret": 0.1796,
+      "v6 doğru ret": 0.9281
+    },
+    {
+      "Test kümesi": "domates değil: hepsi",
+      "n": 1517,
+      "v5 doğruluk": NaN,
+      "v5 yanlış ret": NaN,
+      "v5 makro F1": NaN,
+      "v6 doğruluk": NaN,
+      "v6 yanlış ret": NaN,
+      "v6 makro F1": NaN,
+      "v5 doğru ret": 0.3243,
+      "v6 doğru ret": 0.9895
+    }
+  ],
+  "siniflar": [
+    "Saglikli",
+    "Bakteriyel_Leke",
+    "Erken_Yaniklik",
+    "Gec_Yaniklik",
+    "Yaprak_Kufu",
+    "Septorya_Yaprak_Lekesi",
+    "Domates_Degil"
+  ],
+  "veri": {
+    "pv_egitim": 6545,
+    "tarla_egitim": 1304,
+    "degil_egitim": 7678,
+    "dogrulama": 1897
+  }
+}
