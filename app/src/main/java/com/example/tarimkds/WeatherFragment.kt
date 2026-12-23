@@ -154,7 +154,9 @@ class WeatherFragment : Fragment(R.layout.fragment_list) {
         val numFmt = SimpleDateFormat("d", tr)
         fun fmt(f: SimpleDateFormat, date: String) = runCatching { f.format(parse.parse(date)!!) }.getOrDefault(date)
 
-        val perDay = days.map { it to WeatherRisk.risksFor(it) }
+        val perDay = days.withIndex().filter { !it.value.isPast }.map { (i, d) ->
+            d to WeatherRisk.risksFor(d, days.subList(maxOf(0, i - WeatherService.PAST_DAYS), i))
+        }
         val worst = mutableMapOf<String, Pair<Int, MutableList<String>>>()
         perDay.forEach { (d, risks) ->
             risks.forEach { r ->
@@ -189,6 +191,21 @@ class WeatherFragment : Fragment(R.layout.fragment_list) {
             )
         }
         container.addView(sum)
+
+        val past = days.filter { it.isPast }
+        val pastHum = past.mapNotNull { it.humidityMean }
+        if (pastHum.isNotEmpty()) {
+            val (pc, pi) = Ui.card(ctx, topMarginDp = 8)
+            pi.addView(Ui.text(ctx, "SON ${past.size} GÜN", 11f, "#78909C", bold = true))
+            val wet = past.sumOf { it.wetHours }
+            pi.addView(
+                Ui.text(
+                    ctx, "Ortalama nem %${pastHum.average().toInt()}, nemin %90'ı aştığı süre $wet saat. " +
+                        "Riskler hesaplanırken bu günler de dikkate alınır.", 14f, "#455A64", topMarginDp = 4
+                )
+            )
+            container.addView(pc)
+        }
 
         container.addView(Ui.text(ctx, "GÜNLÜK TAHMİN (güne dokunun)", 11f, "#78909C", bold = true, topMarginDp = 14))
         val strip = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
