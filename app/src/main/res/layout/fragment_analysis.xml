@@ -568,7 +568,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:text="Bu öneriler genel bilgi amaçlıdır. İlaç kullanmadan önce ilçe tarım müdürlüğüne veya bir ziraat mühendisine danışın. Ürünün domateste ruhsatlı olduğunu Tarım ve Orman Bakanlığının Bitki Koruma Ürünleri veri tabanından (Bakanlığın “Bitki Koruma Ürünleri” uygulaması) kontrol edin; etiketteki doza ve hasat öncesi bekleme süresine uyun."
+                        android:text="Bu öneriler genel bilgi amaçlıdır. İlaç kullanmadan önce ilçe tarım müdürlüğüne veya bir ziraat mühendisine danışın. Ürünün domateste ruhsatlı olduğunu Tarım ve Orman Bakanlığının Bitki Koruma Ürünleri veri tabanından kontrol edin; etiketteki doza ve hasat öncesi bekleme süresine uyun."
                         android:textColor="#546E7A"
                         android:textSize="12sp" />
                 </LinearLayout>

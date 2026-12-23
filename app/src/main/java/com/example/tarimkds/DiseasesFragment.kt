@@ -20,7 +20,7 @@ class DiseasesFragment : Fragment(R.layout.fragment_list) {
             DiseaseAdviceRepository.get(raw)?.let {
                 inner.addView(Ui.text(ctx, it.about, 14f, "#455A64", topMarginDp = 4))
             }
-            inner.addView(Ui.text(ctx, "Belirtiler, nedeni ve öneriler →", 13f, "#2E7D32", bold = true, topMarginDp = 8))
+            inner.addView(Ui.text(ctx, "Belirtiler, nedeni ve öneriler", 13f, "#2E7D32", bold = true, topMarginDp = 8))
             card.setOnClickListener { DiseaseDialogs.showFull(ctx, raw) }
             container.addView(card)
         }

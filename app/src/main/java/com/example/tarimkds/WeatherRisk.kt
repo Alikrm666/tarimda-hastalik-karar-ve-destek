@@ -15,12 +15,15 @@ data class DayForecast(
     val rainMm: Double?,
     val rainProbability: Int?,
     val humidityMean: Double?,
-    val wetHours: Int
+    val wetHours: Int,
+    val isPast: Boolean = false
 )
 
 data class DiseaseRisk(val rawDisease: String, val level: Int, val reason: String)
 
 object WeatherService {
+    const val PAST_DAYS = 3
+
     fun fetch(lat: Double, lon: Double): List<DayForecast> {
         val url = "https://api.open-meteo.com/v1/forecast".toHttpUrl().newBuilder()
             .addQueryParameter("latitude", String.format(Locale.US, "%.4f", lat))
@@ -31,6 +34,7 @@ object WeatherService {
                     "precipitation_sum,precipitation_probability_max"
             )
             .addQueryParameter("hourly", "relative_humidity_2m")
+            .addQueryParameter("past_days", PAST_DAYS.toString())
             .addQueryParameter("forecast_days", "7")
             .addQueryParameter("timezone", "auto")
             .build()
@@ -38,10 +42,10 @@ object WeatherService {
             if (!it.isSuccessful) throw IOException("Hava durumu alınamadı (kod ${it.code})")
             it.body?.string() ?: throw IOException("Hava durumu boş geldi")
         }
-        return parse(JSONObject(body))
+        return parse(JSONObject(body), PAST_DAYS)
     }
 
-    fun parse(json: JSONObject): List<DayForecast> {
+    fun parse(json: JSONObject, pastDays: Int = 0): List<DayForecast> {
         val daily = json.getJSONObject("daily")
         val days = daily.getJSONArray("time")
 
@@ -78,7 +82,8 @@ object WeatherService {
                 rainMm = num("precipitation_sum", i),
                 rainProbability = num("precipitation_probability_max", i)?.toInt(),
                 humidityMean = if (hum.isEmpty()) null else hum.average(),
-                wetHours = hum.count { it >= 90.0 }
+                wetHours = hum.count { it >= NemGecmisi.ISLAK_NEM },
+                isPast = i < pastDays
             )
         }
     }
@@ -102,45 +107,76 @@ object WeatherService {
 object WeatherRisk {
     private fun Double?.inRange(lo: Double, hi: Double) = this != null && this >= lo && this <= hi
 
-    fun risksFor(d: DayForecast): List<DiseaseRisk> {
+    fun huttonDay(d: DayForecast): Boolean = d.tMin != null && d.tMin >= 10.0 && d.wetHours >= 6
+
+    fun dsv(d: DayForecast): Int {
+        val t = d.tMean ?: return 0
+        val w = d.wetHours
+        return when {
+            t >= 13.0 && t < 18.0 -> when {
+                w >= 21 -> 3
+                w >= 16 -> 2
+                w >= 7 -> 1
+                else -> 0
+            }
+            (t >= 18.0 && t < 21.0) || (t >= 26.0 && t < 30.0) -> when {
+                w >= 23 -> 4
+                w >= 16 -> 3
+                w >= 9 -> 2
+                w >= 4 -> 1
+                else -> 0
+            }
+            t >= 21.0 && t < 26.0 -> when {
+                w >= 21 -> 4
+                w >= 13 -> 3
+                w >= 6 -> 2
+                w >= 3 -> 1
+                else -> 0
+            }
+            else -> 0
+        }
+    }
+
+    fun risksFor(d: DayForecast, previous: List<DayForecast> = emptyList()): List<DiseaseRisk> {
         val risks = mutableListOf<DiseaseRisk>()
         val rain = d.rainMm ?: 0.0
         val rh = d.humidityMean
         val t = d.tMean
+        val window = previous.takeLast(WeatherService.PAST_DAYS) + d
+        val dsvToday = dsv(d)
+        val dsvSum = window.sumOf { dsv(it) }
+        val wetSum = window.sumOf { it.wetHours }
 
-        if (t.inRange(10.0, 25.0)) {
-            if (d.wetHours >= 10 || (rain >= 2.0 && rh != null && rh >= 80)) {
-                risks += DiseaseRisk("Gec_Yaniklik", 2, "Serin ve çok nemli hava, yapraklar uzun süre ıslak kalabilir")
-            } else if (rh != null && rh >= 80) {
-                risks += DiseaseRisk("Gec_Yaniklik", 1, "Serin ve nemli hava")
+        if (huttonDay(d)) {
+            if (previous.lastOrNull()?.let { huttonDay(it) } == true) {
+                risks += DiseaseRisk("Gec_Yaniklik", 2, "Üst üste 2 gün en düşük sıcaklık en az 10 °C ve günde en az 6 saat %90 üstü nem")
+            } else {
+                risks += DiseaseRisk("Gec_Yaniklik", 1, "En düşük sıcaklık en az 10 °C ve en az 6 saat %90 üstü nem")
             }
         }
-        if (t.inRange(20.0, 30.0)) {
-            if (d.wetHours >= 6 || rain >= 2.0) {
-                risks += DiseaseRisk("Erken_Yaniklik", 2, "Ilık-sıcak hava ve yağış/çiy")
-            } else if (rh != null && rh >= 70) {
-                risks += DiseaseRisk("Erken_Yaniklik", 1, "Ilık ve nemli hava")
+        if (dsvToday >= 1 && dsvSum >= 10) {
+            risks += DiseaseRisk("Erken_Yaniklik", 2, "Son günlerde yapraklar uzun süre ıslak kaldı")
+        } else if (dsvToday >= 1 && dsvSum >= 5) {
+            risks += DiseaseRisk("Erken_Yaniklik", 1, "Ilık hava ve ıslak yapraklar")
+        }
+        if (t.inRange(24.0, 30.0)) {
+            if (rain >= 1.0 && d.wetHours >= 6) {
+                risks += DiseaseRisk("Bakteriyel_Leke", 2, "Sıcak hava, yağış (su sıçraması) ve yüksek nem")
+            } else if (rain >= 1.0 || d.wetHours >= 6) {
+                risks += DiseaseRisk("Bakteriyel_Leke", 1, "Sıcak ve yağışlı ya da nemli hava")
             }
         }
-        if (t.inRange(22.0, 32.0)) {
-            if (t.inRange(24.0, 30.0) && rain >= 5.0) {
-                risks += DiseaseRisk("Bakteriyel_Leke", 2, "Ilık hava ve kuvvetli yağış (su sıçraması)")
-            } else if (rain >= 1.0) {
-                risks += DiseaseRisk("Bakteriyel_Leke", 1, "Ilık ve yağışlı hava")
-            }
+        if (t.inRange(20.0, 25.0) && wetSum >= KararDestek.SEPTORYA_ISLAK_SAAT) {
+            risks += DiseaseRisk("Septorya_Yaprak_Lekesi", 2, "Ilık hava ve son günlerde $wetSum saat %90 üstü nem")
+        } else if (t != null && t >= 15.0 && dsvToday >= 1 && dsvSum >= 5) {
+            risks += DiseaseRisk("Septorya_Yaprak_Lekesi", 1, "Ilık hava ve ıslak yapraklar")
         }
-        if (t.inRange(18.0, 27.0)) {
-            if (rain >= 2.0 && rh != null && rh >= 80) {
-                risks += DiseaseRisk("Septorya_Yaprak_Lekesi", 2, "Ilık, yağışlı ve nemli hava")
-            } else if (rain >= 2.0 || (rh != null && rh >= 85)) {
-                risks += DiseaseRisk("Septorya_Yaprak_Lekesi", 1, "Ilık ve nemli hava")
-            }
-        }
-        if (rh != null && t.inRange(18.0, 27.0)) {
-            if (rh >= 85) {
-                risks += DiseaseRisk("Yaprak_Kufu", 2, "Nem %85'in üzerinde (seralarda daha da yüksek olabilir)")
-            } else if (rh >= 80) {
-                risks += DiseaseRisk("Yaprak_Kufu", 1, "Yüksek nem")
+        if (rh != null && t.inRange(10.0, 32.0) && rh > KararDestek.YUKSEK_NEM) {
+            val lastTwo = previous.takeLast(2)
+            if (lastTwo.size == 2 && lastTwo.all { (it.humidityMean ?: 0.0) > KararDestek.YUKSEK_NEM }) {
+                risks += DiseaseRisk("Yaprak_Kufu", 2, "Üç gündür ortalama nem %85'in üzerinde")
+            } else {
+                risks += DiseaseRisk("Yaprak_Kufu", 1, "Nem %85'in üzerinde")
             }
         }
         return risks.sortedByDescending { it.level }

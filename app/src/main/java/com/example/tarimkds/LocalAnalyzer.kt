@@ -100,22 +100,32 @@ object LocalAnalyzer {
         return z
     }
 
-    private fun weather(lat: Double, lon: Double): Pair<Double?, Double?> = try {
+    private data class AnlikHava(val temp: Double?, val humidity: Double?, val gecmis: NemGecmisi?)
+
+    private fun weather(lat: Double, lon: Double): AnlikHava = try {
         val url = "https://api.open-meteo.com/v1/forecast".toHttpUrl().newBuilder()
             .addQueryParameter("latitude", lat.toString())
             .addQueryParameter("longitude", lon.toString())
             .addQueryParameter("current", "temperature_2m,relative_humidity_2m")
+            .addQueryParameter("hourly", "relative_humidity_2m")
+            .addQueryParameter("past_days", "3")
+            .addQueryParameter("forecast_days", "1")
             .addQueryParameter("timezone", "auto")
             .build()
         val client = AnalysisApi.client.newBuilder()
             .connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
         client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-            val current = JSONObject(resp.body!!.string()).getJSONObject("current")
-            current.getDouble("temperature_2m") to current.getDouble("relative_humidity_2m")
+            val root = JSONObject(resp.body!!.string())
+            val current = root.getJSONObject("current")
+            AnlikHava(
+                current.getDouble("temperature_2m"),
+                current.getDouble("relative_humidity_2m"),
+                NemGecmisi.from(root.optJSONObject("hourly"), current.optString("time"))
+            )
         }
     } catch (e: Exception) {
         Log.i(TAG, "Hava durumu alınamadı (internet yok olabilir): ${e.message}")
-        null to null
+        AnlikHava(null, null, null)
     }
 
     private fun formatG(v: Double): String =
@@ -214,7 +224,9 @@ object LocalAnalyzer {
         val hasLocation = lat != null && lon != null
         val enlem = if (hasLocation) String.format(Locale.US, "%.5f", lat).toDouble() else DEFAULT_LAT
         val boylam = if (hasLocation) String.format(Locale.US, "%.5f", lon).toDouble() else DEFAULT_LON
-        val (temp, humidity) = if (uncertain) null to null else weather(enlem, boylam)
+        val hava = if (uncertain) AnlikHava(null, null, null) else weather(enlem, boylam)
+        val temp = hava.temp
+        val humidity = hava.humidity
 
         val json = JSONObject()
             .put("AI_Tahmini", disease)
@@ -226,7 +238,7 @@ object LocalAnalyzer {
             )
             .put(
                 "Karar_Destek_Onerisi",
-                if (uncertain) "-" else KararDestek.sonMetin(disease, confidence, temp, humidity)
+                if (uncertain) "-" else KararDestek.sonMetin(disease, confidence, temp, humidity, hava.gecmis)
             )
             .put(
                 "Konum", JSONObject()

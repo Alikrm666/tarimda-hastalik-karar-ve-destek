@@ -15,8 +15,8 @@ karar destek sistemi. Bitirme projesi.
 
 - Teşhis telefonda, internetsiz yapılır: `app/src/main/assets/tarimkds_v6.tflite` (EfficientNetV2-B0, float16, 12 MB)
   ve sıcaklık ölçekleme kalibrasyonu `tarimkds_v6_kalibrasyon.json` (T=0,70).
-- Sınıflar: Sağlıklı, Bakteriyel Leke, Erken Yanıklık, Geç Yanıklık, Yaprak Küfü, Septorya Yaprak Lekesi ve **Domates Değil**.
-  Domates Değil çıkan fotoğraf uygulamada reddedilir (masa, toprak, eşya, başka bitkiler).
+- Sınıflar: Sağlıklı, Bakteriyel Leke, Erken Yanıklık, Geç Yanıklık, Yaprak Küfü, Septorya Yaprak Lekesi ve Domates Değil.
+  Sonucu Domates Değil çıkan fotoğrafı (masa, toprak, eşya, başka bitkiler) uygulama kabul etmez.
 - Veri: PlantVillage (laboratuvar) + PlantDoc, Tomato-Village ve Bangladeş tarla fotoğrafları; Domates Değil için COCO val2017,
   DTD dokuları, PlantDoc'un domates dışı bitkileri ve PlantVillage biber/patates. Veri setleri depoda yoktur.
 - Eğitim: `egitim/model_egitimi_v6_yalniz_domates.ipynb` (Google Colab).
@@ -37,6 +37,19 @@ karar destek sistemi. Bitirme projesi.
 | Hepsi (n=1517) | %32,4 | %99,0 |
 
 v5'in reddetmesi uygulamadaki kuralla ölçülmüştür (en yüksek olasılık %45'in altı). Grafikler ve raporlar: `egitim/ciktilar_v6/`.
+
+## Hava ve hastalık riski
+
+Uygulama Open-Meteo'dan önümüzdeki 7 günün ve geçen 3 günün saatlik nemini alır. Nemin %90'ı aştığı
+saatler yaprağın ıslak kaldığı süre olarak sayılır. Eşikler şu kaynaklara dayanır:
+
+- Geç yanıklık: en düşük sıcaklık en az 10 °C ve günde en az 6 saat %90 üstü nem (Hutton kriterleri, AHDB).
+- Erken yanıklık ve septorya: sıcaklığa ve ıslak saate göre günlük puan, o gün ve önceki 3 günün toplamı (FAST/TOM-CAST, Madden vd., 1978).
+- Bakteriyel leke: 24-30 °C ile yağış ya da yüksek nem (UF/IFAS PP353).
+- Yaprak küfü: 10-32 °C ve %85 üstü nem (UMN Extension).
+- Septorya: 20-25 °C ve en az 48 saat ıslaklık (UMaine 5088).
+
+Fotoğraf analizindeki öneri de son 3 günün nemine bakar: nem en az 18 saat %90'ı aştıysa hava nemli sayılır.
 
 ## Sunucuyu çalıştırma
 
@@ -62,13 +75,14 @@ kişisel veri içerdiği için depoya konmaz.
   hesaba yüklenir; internet yoksa bekler. Yeni telefonda giriş yapınca geçmiş sunucudan iner.
 - Uçlar: `POST /hesap/kayit`, `POST /hesap/giris`, `POST /hesap/cikis`, `GET /hesap/ben`,
   `GET/POST/DELETE /gecmis/`, `DELETE /gecmis/{kimlik}`, `GET /gecmis/{kimlik}/foto`.
-- Sınırlama: sunucu HTTP ile çalıştığı için şifre ağda şifrelenmeden gider. Gerçek kullanımda sunucunun
+- Eksik yan: sunucu HTTP ile çalıştığı için şifre ağda şifrelenmeden gider. Gerçek kullanımda sunucunun
   HTTPS arkasında yayınlanması gerekir.
 
 ### Şifre sıfırlama
 
-Giriş ekranında **Şifremi unuttum** → e-posta yazılır → sunucu bu adrese 6 haneli bir kod gönderir →
-kod ve yeni şifre yazılır. Şifre değişince diğer telefonlardaki oturumlar kapanır, kullanıcı doğrudan giriş yapmış olur.
+Giriş ekranında "Şifremi unuttum" seçilir ve e-posta adresi yazılır. Sunucu bu adrese 6 haneli bir kod
+gönderir. Kullanıcı kodu ve yeni şifresini yazar. Şifre değişince diğer telefonlardaki oturumlar kapanır ve
+kullanıcı doğrudan giriş yapmış olur.
 
 - Uçlar: `POST /hesap/sifre-unuttum` (`{"eposta"}`), `POST /hesap/sifre-sifirla` (`{"eposta","kod","yeni_sifre"}`).
 - Kod 15 dakika geçerli, en çok 5 kez yanlış girilebilir, tek kullanımlık. Aynı e-postaya 60 saniyede bir,
