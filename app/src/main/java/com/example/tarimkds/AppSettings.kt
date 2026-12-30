@@ -6,11 +6,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object AppSettings {
     private const val PREFS = "tarimkds_ayarlar"
-    private const val KEY_SERVER = "sunucu_adresi"
+    private const val KEY_SERVER = "sunucu_adresi_yayin"
     private const val KEY_LOCATION_ASKED = "konum_izni_soruldu"
     private const val KEY_NOTIFICATION_ASKED = "bildirim_izni_soruldu"
 
-    const val DEFAULT_SERVER = "http://10.0.2.2:8000"
+    const val DEFAULT_SERVER = "https://alikrm66.pythonanywhere.com"
+    const val SERVER_HINT = "Varsayılan: $DEFAULT_SERVER\nKendi bilgisayarınızda deneme: emülatörde http://10.0.2.2:8000, telefonda bilgisayarın IP adresi, örn. http://192.168.1.20:8000"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

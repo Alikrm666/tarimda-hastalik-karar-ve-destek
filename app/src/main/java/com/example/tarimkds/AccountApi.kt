@@ -65,6 +65,11 @@ object AccountApi {
         return parseLogin(send(context, "hesap/sifre-sifirla", null) { post(body.toString().toRequestBody(JSON)) })
     }
 
+    fun deleteAccount(context: Context, token: String, password: String) {
+        val body = JSONObject().put("sifre", password)
+        send(context, "hesap/sil", token) { post(body.toString().toRequestBody(JSON)) }
+    }
+
     fun logout(context: Context, token: String) {
         send(context, "hesap/cikis", token) { post(ByteArray(0).toRequestBody(null)) }
     }

@@ -36,6 +36,7 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var btnLogin: MaterialButton
     private lateinit var btnSwitch: MaterialButton
     private lateinit var btnForgot: MaterialButton
+    private lateinit var btnPrivacy: MaterialButton
     private lateinit var progress: ProgressBar
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -71,6 +72,7 @@ class LoginActivity : AppCompatActivity() {
         btnLogin = findViewById(R.id.btnLogin)
         btnSwitch = findViewById(R.id.btnSwitchMode)
         btnForgot = findViewById(R.id.btnForgotPassword)
+        btnPrivacy = findViewById(R.id.btnPrivacy)
         progress = findViewById(R.id.progressLogin)
 
         registerMode = savedInstanceState?.getBoolean(KEY_MODE) ?: false
@@ -98,6 +100,7 @@ class LoginActivity : AppCompatActivity() {
             )
         }
         findViewById<View>(R.id.btnServer).setOnClickListener { showServerDialog() }
+        btnPrivacy.setOnClickListener { showPrivacy(this) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -114,6 +117,7 @@ class LoginActivity : AppCompatActivity() {
         txtTitle.text = if (registerMode) "Hesap oluşturun" else "Giriş yapın"
         layoutName.visibility = if (registerMode) View.VISIBLE else View.GONE
         btnForgot.visibility = if (registerMode) View.GONE else View.VISIBLE
+        btnPrivacy.visibility = if (registerMode) View.VISIBLE else View.GONE
         layoutPassword.helperText = if (registerMode) "En az 6 karakter" else null
         btnSwitch.text =
             if (registerMode) "Zaten hesabınız var mı? Giriş yapın" else "Hesabınız yok mu? Kayıt olun"
@@ -194,7 +198,7 @@ class LoginActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Sunucu adresi")
-            .setMessage("Emülatör: http://10.0.2.2:8000\nTelefon: bilgisayarın IP adresi, örn. http://192.168.1.20:8000")
+            .setMessage(AppSettings.SERVER_HINT)
             .setView(box)
             .setPositiveButton("Kaydet") { _, _ ->
                 val ok = AppSettings.setServerBaseUrl(this, input.text.toString())
@@ -210,6 +214,24 @@ class LoginActivity : AppCompatActivity() {
 
     companion object {
         private const val KEY_MODE = "kayit_kipi"
+
+        const val PRIVACY_TEXT =
+            "TarımKDS bir bitirme projesidir ve ücretsizdir.\n\n" +
+                "Saklanan bilgiler: adınız, e-posta adresiniz, şifrenizin geri çözülemeyen özeti ve hesabınıza " +
+                "kaydettiğiniz analizler (yaprak fotoğrafı, tarih, sonuç, konum, hava bilgisi, notlarınız).\n\n" +
+                "Amaç: girişi sağlamak, analiz geçmişinizi telefonlar arasında eşitlemek ve şifre sıfırlama kodu göndermek. " +
+                "Bilgileriniz satılmaz, reklam için kullanılmaz ve kimseyle paylaşılmaz. Sunucu PythonAnywhere'de, " +
+                "şifre sıfırlama e-postası Brevo üzerinden gider.\n\n" +
+                "Teşhis telefonda yapılır; fotoğraf yalnız analizi hesabınıza kaydettiğinizde sunucuya gider.\n\n" +
+                "Hesabınızı ve tüm kayıtlarınızı istediğiniz zaman Ayarlar > Hesabımı sil ile kalıcı olarak silebilirsiniz."
+
+        fun showPrivacy(context: Context) {
+            AlertDialog.Builder(context)
+                .setTitle("Kişisel veriler")
+                .setMessage(PRIVACY_TEXT)
+                .setPositiveButton("Tamam", null)
+                .show()
+        }
 
         fun completeLogin(app: Context, login: LoginResult) {
             val owner = Account.localOwner(app)

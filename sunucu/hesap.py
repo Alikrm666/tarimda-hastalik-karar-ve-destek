@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import time
 
@@ -196,6 +197,21 @@ def cikis(authorization: Optional[str] = Header(None)):
 @router.get("/hesap/ben")
 def ben(kullanici=Depends(giris_yapan)):
     return _kullanici_json(kullanici)
+
+class SilmeIstegi(BaseModel):
+    sifre: str
+
+@router.post("/hesap/sil", status_code=204)
+def hesap_sil(istek: SilmeIstegi, kullanici=Depends(giris_yapan)):
+    with baglanti() as db:
+        satir = db.execute("SELECT sifre_ozeti, tuz FROM kullanicilar WHERE id = ?", (kullanici["id"],)).fetchone()
+        ozet = sifre_ozeti(istek.sifre[:128], bytes.fromhex(satir["tuz"]))
+        if not hmac.compare_digest(ozet, satir["sifre_ozeti"]):
+            raise HTTPException(status_code=403, detail="Şifre hatalı.")
+        db.execute("DELETE FROM kullanicilar WHERE id = ?", (kullanici["id"],))
+    klasor = os.path.join(FOTO_KLASORU, str(kullanici["id"]))
+    if os.path.isdir(klasor):
+        shutil.rmtree(klasor, ignore_errors=True)
 
 class KodIstegi(BaseModel):
     eposta: str

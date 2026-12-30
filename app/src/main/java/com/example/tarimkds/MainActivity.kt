@@ -184,12 +184,18 @@ class MainActivity : AppCompatActivity() {
             isAllCaps = false
         }
         box.addView(logoutButton)
+        val deleteButton = Button(ctx).apply {
+            text = "Hesabımı sil"
+            isAllCaps = false
+            setTextColor(android.graphics.Color.parseColor("#C62828"))
+        }
+        box.addView(deleteButton)
 
         box.addView(Ui.text(ctx, "SUNUCU ADRESİ (HESAP VE GEÇMİŞ EŞİTLEME)", 11f, "#78909C", bold = true, topMarginDp = 16))
         box.addView(
             Ui.text(
                 ctx,
-                "Emülatör: http://10.0.2.2:8000\nTelefon: bilgisayarın IP adresi, örn. http://192.168.1.20:8000",
+                AppSettings.SERVER_HINT,
                 12f, "#90A4AE"
             )
         )
@@ -263,6 +269,73 @@ class MainActivity : AppCompatActivity() {
             dialog.dismiss()
             startLogout()
         }
+        deleteButton.setOnClickListener {
+            dialog.dismiss()
+            confirmDeleteAccount()
+        }
+    }
+
+    private fun confirmDeleteAccount() {
+        val ctx = this
+        val input = EditText(ctx).apply {
+            hint = "Şifreniz"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine()
+        }
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = Ui.dp(ctx, 20)
+            setPadding(p, Ui.dp(ctx, 8), p, 0)
+            addView(input)
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle("Hesabı sil")
+            .setMessage(
+                "Hesabınız, adınız, e-postanız, analiz geçmişiniz ve fotoğraflarınız sunucudan ve bu telefondan " +
+                    "kalıcı olarak silinir. Bu işlem geri alınamaz.\n\nOnaylamak için şifrenizi yazın."
+            )
+            .setView(box)
+            .setPositiveButton("Hesabı sil") { _, _ -> deleteAccount(input.text.toString()) }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
+    private fun deleteAccount(password: String) {
+        val app = applicationContext
+        val token = Account.token(app) ?: return
+        if (password.isEmpty()) {
+            Toast.makeText(this, "Şifrenizi yazın", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Toast.makeText(this, "Hesap siliniyor...", Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = runCatching { AccountApi.deleteAccount(app, token, password) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess {
+                    HistorySync.onChanged = null
+                    HistorySync.onAuthLost = null
+                    Account.clearSession(app)
+                    SprayScheduler.cancelAll(app)
+                    SprayStore.clear(app)
+                    Thread {
+                        runCatching { HistoryStore(app).clearLocal() }
+                        Account.clearPending(app)
+                        Account.setLocalOwner(app, null)
+                        runOnUiThread {
+                            Toast.makeText(app, "Hesabınız silindi", Toast.LENGTH_LONG).show()
+                            openLogin()
+                        }
+                    }.start()
+                }.onFailure { e ->
+                    Toast.makeText(
+                        this,
+                        (e as? ApiException)?.message ?: "Hesap silinemedi. Lütfen tekrar deneyin.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
     }
 
     private fun showSyncStatus(target: android.widget.TextView) {
