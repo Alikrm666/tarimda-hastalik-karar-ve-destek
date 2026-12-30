@@ -222,7 +222,7 @@ class LoginActivity : AppCompatActivity() {
                 "Amaç: girişi sağlamak, analiz geçmişinizi telefonlar arasında eşitlemek ve şifre sıfırlama kodu göndermek. " +
                 "Bilgileriniz satılmaz, reklam için kullanılmaz ve kimseyle paylaşılmaz. Sunucu PythonAnywhere'de, " +
                 "şifre sıfırlama e-postası Brevo üzerinden gider.\n\n" +
-                "Teşhis telefonda yapılır; fotoğraf yalnız analizi hesabınıza kaydettiğinizde sunucuya gider.\n\n" +
+                "Teşhis telefonda yapılır. Her analizden sonra sonuç, yaprak fotoğrafının küçültülmüş hâli ve varsa konum, hesabınıza otomatik olarak yüklenir.\n\n" +
                 "Hesabınızı ve tüm kayıtlarınızı istediğiniz zaman Ayarlar > Hesabımı sil ile kalıcı olarak silebilirsiniz."
 
         fun showPrivacy(context: Context) {
